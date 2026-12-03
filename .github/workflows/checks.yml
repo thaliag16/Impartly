@@ -104,7 +104,7 @@ jobs:
   models:
     name: Speech model tests (Kokoro, Moonshine)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CI: "true"
       REQUIRE_MODELS: "1"
@@ -136,6 +136,29 @@ jobs:
 
       - name: Model tests
         run: npm run test:models
+
+      # Render speed (PROGRESS.md run 30): the fixed sample briefing rendered with the real
+      # pinned 8-bit model in headless Chromium through the app's own worker. Fails when the
+      # median real-time factor is more than 20% above scripts/bench-render-baseline.json.
+      # CI has no GPU: the graphics-chip (WebGPU) number comes from the iPhone's render_log.
+      - name: Install Playwright Chromium (render benchmark)
+        run: npx playwright install --with-deps chromium
+
+      - name: Render speed benchmark
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run bench:render
+
+      - name: Upload render benchmark result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: render-bench
+          path: |
+            bench-results/
+            test-results/
+          retention-days: 30
+          if-no-files-found: ignore
 
   # Summary eval against a real model (GOAL.md section 4, Phase 1: at least 90%).
   # Needs, in the repository settings under Secrets and variables > Actions:
