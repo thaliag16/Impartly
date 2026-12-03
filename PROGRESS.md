@@ -185,7 +185,7 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
   - `lib/briefing/render-path.ts`: path choice, fallback and the warm-up check (one short word in Heart; samples must exist, be finite and not silent; only on the graphics chip).
   - `/listen`: loads the renderer through the path logic before rendering, logs the path. `/spike/voice`: new default engine "Automatic", log lines `AUTOMATIC: ...`, `PATH ...`; Stop also ends a loading path.
   - Migration `20261202120000_render_log_path.sql`: `render_path text` with a check, nullable for old rows; insert granted on that column only; RLS policies unchanged. Fake PostgREST knows the column.
-- **Not covered:** WebGPU itself (CI has no GPU; headless Chrome got no adapter). Its speed and output on the iPhone come from Thalia's test and her `render_log` rows (`render_path = 'webgpu'`).
+- **Not covered:** WebGPU itself (CI has no GPU, and the UI tests use no model). Its speed and output on the iPhone come from Thalia's test and her `render_log` rows (`render_path = 'webgpu'`).
 - **Checks before → after (local):** unit and DB 1189 → 1215, UI 44 → 45; typecheck, lint, secret scan (0), build pass. **CI** on 34c747a (run 47023622038): checks green (1215/1215, UI 45/45), speech model tests green (13/13: fp32 on CPU 5.80 s of audio in 2.03 s; q8 worker renderer 9.22 s in 4.23 s); summary eval skipped as designed. The first push (cad60c3, run 47023055856) was red on purpose: it carried the unhashed entry so CI would print the hash.
 - New packages: none. Paid dependency: none. Secret: none. Table: `render_log` gains a column (RLS kept, tested). Notices: Kokoro entry updated for the fp32 file.
 - PR: #48 (base `main`). Merge note: #42 also touches `render-log.ts` and `rls.test.ts`.
