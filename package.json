@@ -16,6 +16,7 @@
     "test:e2e": "playwright test",
     "fetch:models": "node scripts/fetch-models.mjs",
     "test:models": "vitest run --config vitest.models.config.mts",
+    "bench:render": "playwright test --config playwright.bench.config.ts",
     "eval:summaries": "vitest run --config vitest.eval.config.mts",
     "verify:catalog": "VERIFY_CATALOG=1 vitest run --config vitest.catalog.config.mts"
   },

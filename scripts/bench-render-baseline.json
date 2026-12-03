@@ -1,0 +1,5 @@
+{
+  "realTimeFactor": 2.064,
+  "calibratedRealTimeFactor": 10.433,
+  "recordedFrom": "GitHub Actions run 47032862728 (commit beba887, 2026-12-02): ubuntu-24.04 runner, AMD EPYC 7763 x 4, headless Chromium, wasm-4 (8-bit Kokoro, WASM, 4 threads), af_heart, 57.4 s of audio, median of 3 passes after a warm-up: 2.064 render seconds per audio second (0.48x real time); calibration 0.198 s; calibrated 10.433. The first measurement (run 47029036544, CPU not logged) was 1.737 raw; the gate compares calibrated values because runners differ (see lib/bench/render-bench.ts)."
+}
