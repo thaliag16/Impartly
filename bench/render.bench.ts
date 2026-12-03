@@ -15,24 +15,32 @@
 // not a phone's either: this number tracks regressions in the app's render path over time,
 // it does not predict the phone's speed.
 
+import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { MODELS_DIR, readPins, verifyModel } from "../scripts/fetch-models.mjs";
+import modelPins from "../scripts/model-pins.json";
 import { compareToBaseline, parseBaseline, parseDoneLine, summarize } from "../lib/bench/render-bench";
 import { signIn } from "../e2e/sign-in";
 
-const require = createRequire(import.meta.url);
-const VOICES_DIR = join(dirname(dirname(require.resolve("kokoro-js"))), "voices");
+// Playwright loads this file as CommonJS, so paths come from the repository root (the
+// working directory of npm run bench:render), not import.meta.
+const MODELS_DIR = join(process.cwd(), "models");
+const VOICES_DIR = join(process.cwd(), "node_modules", "kokoro-js", "voices");
+/** The files the WASM path loads; each must match its pin before the browser sees it. */
+const WASM_FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"];
 const BENCH_PASSES = Number(process.env.BENCH_PASSES ?? 3);
 const BASELINE_FILE = "scripts/bench-render-baseline.json";
 const RESULT_FILE = "bench-results/render.json";
 
 test("render speed: 8-bit Kokoro on WASM with 4 threads, the fixed sample", async ({ page }) => {
-  const { kokoro } = await readPins();
-  const verified = await verifyModel(kokoro, MODELS_DIR);
-  expect(verified.problems, "run npm run fetch:models first").toEqual([]);
+  const kokoro = modelPins.kokoro;
+  for (const path of WASM_FILES) {
+    const pin = kokoro.files.find((f) => f.path === path);
+    const bytes = await readFile(join(MODELS_DIR, kokoro.repo, path)).catch(() => null);
+    expect(bytes, `${path} is missing: run npm run fetch:models first`).not.toBeNull();
+    expect(createHash("sha256").update(bytes!).digest("hex"), `${path} SHA-256`).toBe(pin?.sha256);
+  }
 
   const served: string[] = [];
   await page.context().route(/^https:\/\/([a-z0-9-]+\.)*(huggingface\.co|hf\.co)\//, async (route) => {
