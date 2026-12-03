@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import modelPins from "../../scripts/model-pins.json";
-import { KOKORO_MODEL_ID } from "./kokoro";
+import { KOKORO_MODEL_ID, kokoroLoadOptions, kokoroModelFile } from "./kokoro";
 import { BRIEFING_VOICES, KOKORO_PINNED_FILES, KOKORO_VOICE_SHA256, isBriefingVoice } from "./pins";
 
 const require = createRequire(import.meta.url);
@@ -23,6 +23,18 @@ describe("Kokoro runtime pins", () => {
     for (const file of KOKORO_PINNED_FILES) {
       expect(file.revision).toMatch(/^[0-9a-f]{40}$/);
       expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+  });
+
+  it("pin the model file each device loads: 8-bit on WASM, full precision on the graphics chip", () => {
+    expect(kokoroLoadOptions("wasm")).toEqual({ dtype: "q8", device: "wasm" });
+    expect(kokoroLoadOptions("webgpu")).toEqual({ dtype: "fp32", device: "webgpu" });
+    expect(kokoroModelFile("wasm")).toBe("onnx/model_quantized.onnx");
+    expect(kokoroModelFile("webgpu")).toBe("onnx/model.onnx");
+    for (const device of ["wasm", "webgpu"] as const) {
+      const pinned = KOKORO_PINNED_FILES.find((f) => f.path === kokoroModelFile(device));
+      expect(pinned, device).toBeTruthy();
+      expect(pinned!.revision).toBe("1939ad2a8e416c0acfeecc08a694d14ef25f2231");
     }
   });
 

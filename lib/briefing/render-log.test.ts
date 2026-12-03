@@ -25,7 +25,7 @@ const report = (over: Partial<RenderReport> = {}): RenderReport => ({
   ...over,
 });
 
-const input = (over: Record<string, unknown> = {}) => ({ ...renderLogInput(report(), DELIVERY, "mobile"), ...over });
+const input = (over: Record<string, unknown> = {}) => ({ ...renderLogInput(report(), DELIVERY, "mobile", "webgpu"), ...over });
 
 describe("render log input", () => {
   it("maps a render report to one row, rounded to milliseconds, with no user id (the database sets it)", () => {
@@ -44,6 +44,7 @@ describe("render log input", () => {
         rendered_audio_seconds: 80.25,
         render_seconds: 41.235,
         device_class: "mobile",
+        render_path: "webgpu",
       } satisfies RenderLogRow,
     });
     expect(Object.keys((parsed as { value: object }).value)).not.toContain("user_id");
@@ -84,6 +85,8 @@ describe("render log input", () => {
     ["a delivery far in the future", { deliveryAt: "2099-01-01T00:00:00.000Z" }],
     ["a delivery before the app existed", { deliveryAt: "2001-01-01T00:00:00.000Z" }],
     ["an unknown device class", { deviceClass: "iPhone 15 Pro" }],
+    ["an unknown render path", { renderPath: "cuda" }],
+    ["a missing render path", { renderPath: undefined }],
   ])("refuses %s", (_label, over) => {
     const value = over === null || Array.isArray(over) ? over : input(over as Record<string, unknown>);
     expect(parseRenderLog(value)).toEqual({ ok: false, error: "invalid_render_log" });
@@ -92,6 +95,13 @@ describe("render log input", () => {
   it("accepts a rendered-audio sum a hair over the total (float addition) and caps it at the total", () => {
     const parsed = parseRenderLog(input({ renderedAudioSeconds: 95.5000000001 }));
     expect(parsed.ok && parsed.value.rendered_audio_seconds).toBe(95.5);
+  });
+
+  it("records which render path ran: the graphics chip, WASM with 4 threads or 1, or the UI tests' stand-in", () => {
+    for (const path of ["webgpu", "wasm-4", "wasm-1", "stand-in"] as const) {
+      const parsed = parseRenderLog(input({ renderPath: path }));
+      expect(parsed.ok && parsed.value.render_path, path).toBe(path);
+    }
   });
 
   it("normalises the delivery time", () => {

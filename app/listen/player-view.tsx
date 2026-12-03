@@ -15,8 +15,12 @@
 // clips are keyed by text, voice and speed, so a new voice or speed renders the briefing
 // again, and clips this briefing no longer needs are removed after each render.
 //
-// Render cost log (GOAL.md Phase 2): when a render rendered anything, its report goes to the
-// user's own render log (app/listen/actions.ts), which checks the briefing against the
+// Render path (lib/briefing/render-path.ts): the graphics chip (WebGPU) when the browser
+// has an adapter, else the 8-bit model on WASM with 4 threads (1 when not cross-origin
+// isolated), falling back in that order when a path fails to load.
+//
+// Render cost log (GOAL.md Phase 2): when a render rendered anything, its report (with the
+// render path that ran) goes to the user's own render log (app/listen/actions.ts), which checks the briefing against the
 // budget (lib/briefing/render-budget.ts). Nothing is shown for it: the outcome is only a
 // data attribute on <main> ("ok", "over" or "error"; "none" when nothing was rendered),
 // and a failed log never stops playback.
@@ -26,7 +30,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createFakeRenderer } from "../../lib/briefing/fake-renderer";
 import { BRIEFING_TITLE, createPlayer, type Player, type PlayerState } from "../../lib/briefing/player";
 import { buildQueue, loadClips, waveformLevels, type Timeline } from "../../lib/briefing/queue";
-import { deviceClassHint, renderLogInput, shouldLogRender, type RenderLogOutcome } from "../../lib/briefing/render-log";
+import { deviceClassHint, renderLogInput, shouldLogRender, type LoggedRenderPath, type RenderLogOutcome } from "../../lib/briefing/render-log";
+import { chooseRenderPath, fallbackPaths, prepareRenderer, renderPathOptions, warmUpCheck, type GpuLike } from "../../lib/briefing/render-path";
 import {
   cacheApiClipStore,
   memoryClipStore,
@@ -113,12 +118,29 @@ export function PlayerView({
 
     (async () => {
       let render: RenderSentence;
+      let renderPath: LoggedRenderPath;
       if (fakeRenderer) {
         render = createFakeRenderer({ delayMs: 5 }).render;
+        renderPath = "stand-in";
       } else {
-        const renderer = createWorkerRenderer({});
-        disposeRenderer = () => renderer.dispose();
-        render = renderer.render;
+        // The graphics chip when there is one, else 8-bit WASM with 4 threads (1 when not
+        // cross-origin isolated); a path that fails is disposed and the next one tried
+        // (lib/briefing/render-path.ts). The model loads before the first sentence.
+        const isolated = self.crossOriginIsolated === true;
+        const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
+        const first = await chooseRenderPath({ gpu, crossOriginIsolated: isolated });
+        const ready = await prepareRenderer({
+          paths: fallbackPaths(first, isolated),
+          create: (path) => {
+            const renderer = createWorkerRenderer(renderPathOptions(path));
+            disposeRenderer = () => renderer.dispose();
+            return renderer;
+          },
+          check: (renderer, path) => (path === "webgpu" ? warmUpCheck(renderer.render, abort.signal) : Promise.resolve()),
+          signal: abort.signal,
+        });
+        render = ready.renderer.render;
+        renderPath = ready.path;
       }
       const store = typeof caches !== "undefined" ? cacheApiClipStore(caches, CLIP_CACHE) : memoryClipStore();
       const subtle = crypto.subtle;
@@ -135,7 +157,9 @@ export function PlayerView({
       // One row in the render cost log per render that rendered something. In the
       // background: the outcome never holds up or stops playback.
       if (shouldLogRender(report)) {
-        logRender(renderLogInput(report, deliveryAt, deviceClassHint(navigator as Parameters<typeof deviceClassHint>[0] & Navigator)))
+        logRender(
+          renderLogInput(report, deliveryAt, deviceClassHint(navigator as Parameters<typeof deviceClassHint>[0] & Navigator), renderPath),
+        )
           .then((out) => {
             if (!abort.signal.aborted) setBudget(out.ok ? (out.over.length ? "over" : "ok") : "error");
           })

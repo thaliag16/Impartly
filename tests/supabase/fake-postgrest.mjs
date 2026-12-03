@@ -250,7 +250,8 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     return json(405, { message: "not supported by the fake" });
   }
 
-  // render_log (supabase/migrations/20261124190000_render_log.sql): the user reads their own
+  // render_log (supabase/migrations/20261124190000_render_log.sql and
+  // 20261202120000_render_log_path.sql): the user reads their own
   // rows and inserts rows for themselves only; no update or delete. user_id comes from the
   // token (the column's default, auth.uid()); id and created_at cannot be sent.
   async function renderLogRoute(request, url, userId) {
@@ -271,6 +272,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
         !["af_heart", "bm_daniel"].includes(r.voice) ||
         !(Number(r.speed) >= 0.5 && Number(r.speed) <= 2) ||
         !["mobile", "desktop", "unknown"].includes(r.device_class) ||
+        !(r.render_path === undefined || r.render_path === null || ["webgpu", "wasm-4", "wasm-1", "stand-in"].includes(r.render_path)) ||
         !(Number.isInteger(r.sentences) && r.sentences >= 1 && r.rendered >= 1 && r.rendered + r.cached === r.sentences) ||
         ![r.audio_seconds, r.rendered_audio_seconds, r.render_seconds].every(finite) ||
         r.rendered_audio_seconds > r.audio_seconds ||

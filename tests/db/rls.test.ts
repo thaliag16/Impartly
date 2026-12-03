@@ -120,13 +120,13 @@ const TABLES: TableSpec[] = [
     access: "own-append",
     key: "id",
     readCols:
-      "id, user_id, delivery_at, voice, speed, chars, sentences, rendered, cached, audio_seconds, rendered_audio_seconds, render_seconds, device_class, created_at",
+      "id, user_id, delivery_at, voice, speed, chars, sentences, rendered, cached, audio_seconds, rendered_audio_seconds, render_seconds, device_class, created_at, render_path",
     update: ["render_seconds", 1],
   },
 ];
 
 const RENDER_LOG_INSERT =
-  "insert into public.render_log (user_id, delivery_at, voice, speed, chars, sentences, rendered, cached, audio_seconds, rendered_audio_seconds, render_seconds, device_class) values ($1, now(), 'af_heart', 1, 120, 3, 3, 0, 9.5, 9.5, 2.25, 'mobile')";
+  "insert into public.render_log (user_id, delivery_at, voice, speed, chars, sentences, rendered, cached, audio_seconds, rendered_audio_seconds, render_seconds, device_class, render_path) values ($1, now(), 'af_heart', 1, 120, 3, 3, 0, 9.5, 9.5, 2.25, 'mobile', 'webgpu')";
 
 describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
   let db: TestDatabase;
