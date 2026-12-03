@@ -10,6 +10,12 @@
 //   * speed = audio seconds / render seconds (the page's "x real time"): above 1 is faster.
 // The check fails when the real-time factor is more than 20% above the recorded baseline
 // (scripts/bench-render-baseline.json), or when no baseline is recorded yet.
+//
+// Calibration: GitHub's runners are not all the same machine. Two runs of the same commit
+// measured 1.737 and 2.084 (20% apart) while the passes inside each run agreed within 1%.
+// So the benchmark also times a fixed CPU workload in the same browser (calibration
+// seconds), and the gate compares real-time factor / calibration seconds when the baseline
+// records it. A slower runner then slows both alike; a slower app slows only the render.
 
 export const BENCH_TOLERANCE = 0.2;
 
@@ -20,7 +26,15 @@ export interface BenchPass {
 
 export interface BenchBaseline {
   realTimeFactor: number;
+  /** realTimeFactor / calibration seconds, on the run that recorded it. */
+  calibratedRealTimeFactor?: number;
   recordedFrom?: string;
+}
+
+/** The real-time factor divided by the same machine's calibration time. */
+export function calibrated(realTimeFactor: number, calibrationSeconds: number): number {
+  if (!(Number.isFinite(calibrationSeconds) && calibrationSeconds > 0)) throw new Error("Calibration seconds must be a positive number");
+  return realTimeFactor / calibrationSeconds;
 }
 
 const DONE = /DONE: ([\d.]+)s of audio in ([\d.]+)s/g;
@@ -51,24 +65,31 @@ export function compareToBaseline(
   realTimeFactor: number,
   baseline: BenchBaseline | null,
   tolerance = BENCH_TOLERANCE,
+  calibrationSeconds?: number,
 ): { ok: boolean; change: number | null; message: string } {
   const measured = `real-time factor ${realTimeFactor.toFixed(3)} (${(1 / realTimeFactor).toFixed(2)}x real time)`;
+  const cal = calibrationSeconds === undefined ? null : calibrated(realTimeFactor, calibrationSeconds);
   if (!baseline) {
     return {
       ok: false,
       change: null,
-      message: `No baseline recorded. Measured ${measured}. Record it in scripts/bench-render-baseline.json after review.`,
+      message: `No baseline recorded. Measured ${measured}${cal === null ? "" : `, calibrated ${cal.toFixed(3)}`}. Record it in scripts/bench-render-baseline.json after review.`,
     };
   }
-  const change = realTimeFactor / baseline.realTimeFactor - 1;
+  let change: number;
+  let what: string;
+  if (baseline.calibratedRealTimeFactor !== undefined) {
+    if (cal === null) throw new Error("This baseline is calibrated: pass the run's calibration seconds");
+    change = cal / baseline.calibratedRealTimeFactor - 1;
+    what = `${measured}, calibrated ${cal.toFixed(3)}; calibrated baseline ${baseline.calibratedRealTimeFactor.toFixed(3)} (raw ${baseline.realTimeFactor.toFixed(3)})`;
+  } else {
+    change = realTimeFactor / baseline.realTimeFactor - 1;
+    what = `${measured}; baseline ${baseline.realTimeFactor.toFixed(3)}`;
+  }
   const pct = `${Math.round(Math.abs(change) * 100)}% ${change > 0 ? "slower" : "faster"}`;
   // A hair of float noise must not fail an exact 20%.
   const ok = change <= tolerance + 1e-9;
-  return {
-    ok,
-    change,
-    message: `${measured}; baseline ${baseline.realTimeFactor.toFixed(3)}: ${pct}${ok ? "" : `, over the ${Math.round(tolerance * 100)}% limit`}.`,
-  };
+  return { ok, change, message: `${what}: ${pct}${ok ? "" : `, over the ${Math.round(tolerance * 100)}% limit`}.` };
 }
 
 /** The recorded baseline, or null when none is recorded yet. Throws on a malformed one. */
@@ -77,6 +98,15 @@ export function parseBaseline(value: unknown): BenchBaseline | null {
   const v = (value as Record<string, unknown>).realTimeFactor;
   if (v === undefined || v === null) return null;
   if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) throw new Error("Baseline realTimeFactor must be a positive number");
-  const recordedFrom = (value as Record<string, unknown>).recordedFrom;
-  return { realTimeFactor: v, ...(typeof recordedFrom === "string" ? { recordedFrom } : {}) };
+  const record = value as Record<string, unknown>;
+  const c = record.calibratedRealTimeFactor;
+  if (c !== undefined && c !== null && (typeof c !== "number" || !Number.isFinite(c) || c <= 0)) {
+    throw new Error("Baseline calibratedRealTimeFactor must be a positive number");
+  }
+  const recordedFrom = record.recordedFrom;
+  return {
+    realTimeFactor: v,
+    ...(typeof c === "number" ? { calibratedRealTimeFactor: c } : {}),
+    ...(typeof recordedFrom === "string" ? { recordedFrom } : {}),
+  };
 }

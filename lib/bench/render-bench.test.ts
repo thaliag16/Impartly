@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BENCH_TOLERANCE, compareToBaseline, median, parseDoneLine, parseBaseline, summarize } from "./render-bench";
+import { BENCH_TOLERANCE, calibrated, compareToBaseline, median, parseDoneLine, parseBaseline, summarize } from "./render-bench";
 
 describe("parseDoneLine", () => {
   it("reads the audio and render seconds from /spike/voice's DONE line", () => {
@@ -68,5 +68,35 @@ describe("parseBaseline", () => {
     expect(parseBaseline({})).toBeNull();
     expect(() => parseBaseline({ realTimeFactor: -1 })).toThrow();
     expect(() => parseBaseline({ realTimeFactor: "0.5" })).toThrow();
+  });
+});
+
+describe("calibration (the runner's own speed)", () => {
+  it("divides the real-time factor by the same machine's calibration seconds", () => {
+    expect(calibrated(2.0, 0.5)).toBeCloseTo(4, 9);
+    expect(() => calibrated(2, 0)).toThrow();
+    expect(() => calibrated(2, Number.NaN)).toThrow();
+  });
+
+  it("compares calibrated values when the baseline has one, so a slower runner alone does not fail", () => {
+    // A runner 20% slower overall: raw factor and calibration both 20% higher.
+    const baseline = { realTimeFactor: 1.737, calibratedRealTimeFactor: calibrated(1.737, 0.5) };
+    const slowerRunner = compareToBaseline(2.084, baseline, BENCH_TOLERANCE, 0.6);
+    expect(slowerRunner.ok).toBe(true);
+    expect(slowerRunner.message).toMatch(/calibrated/);
+    // The app itself 30% slower on the same runner speed: fails.
+    const slowerApp = compareToBaseline(1.737 * 1.3, baseline, BENCH_TOLERANCE, 0.5);
+    expect(slowerApp.ok).toBe(false);
+    expect(slowerApp.change).toBeCloseTo(0.3, 6);
+  });
+
+  it("a calibrated baseline needs a calibration measurement", () => {
+    const baseline = { realTimeFactor: 1.7, calibratedRealTimeFactor: 3.4 };
+    expect(() => compareToBaseline(1.7, baseline)).toThrow(/calibration/);
+  });
+
+  it("parses a calibrated baseline", () => {
+    expect(parseBaseline({ realTimeFactor: 1.7, calibratedRealTimeFactor: 3.4 })).toMatchObject({ calibratedRealTimeFactor: 3.4 });
+    expect(() => parseBaseline({ realTimeFactor: 1.7, calibratedRealTimeFactor: -3 })).toThrow();
   });
 });

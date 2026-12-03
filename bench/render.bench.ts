@@ -18,16 +18,36 @@
 
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cpus } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import modelPins from "../scripts/model-pins.json";
-import { compareToBaseline, parseBaseline, parseDoneLine, summarize } from "../lib/bench/render-bench";
+import { calibrated, compareToBaseline, median, parseBaseline, parseDoneLine, summarize } from "../lib/bench/render-bench";
 import { signIn } from "../e2e/sign-in";
 
 // Playwright loads this file as CommonJS, so paths come from the repository root (the
 // working directory of npm run bench:render), not import.meta.
 const MODELS_DIR = join(process.cwd(), "models");
 const MIRROR_PORT = Number(process.env.BENCH_MIRROR_PORT ?? 54443);
+/**
+ * A fixed CPU workload in the page (a float dot product, 2 x 10^8 multiply-adds), timed in
+ * seconds: how fast this runner is, independent of the app (lib/bench/render-bench.ts).
+ */
+function calibrationWorkload(): number {
+  const n = 1 << 20;
+  const a = new Float32Array(n);
+  const b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    a[i] = Math.sin(i);
+    b[i] = Math.cos(i);
+  }
+  const began = performance.now();
+  let sum = 0;
+  for (let r = 0; r < 200; r++) for (let i = 0; i < n; i++) sum += a[i] * b[i];
+  const seconds = (performance.now() - began) / 1000;
+  return Number.isFinite(sum) ? seconds : -1;
+}
+
 /** The files the WASM path loads; each must match its pin before the browser sees it. */
 const WASM_FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"];
 const BENCH_PASSES = Number(process.env.BENCH_PASSES ?? 3);
@@ -47,6 +67,13 @@ test("render speed: 8-bit Kokoro on WASM with 4 threads, the fixed sample", asyn
   await page.getByRole("radio", { name: "Standard, 4 threads" }).check();
   const log = page.locator("pre");
   const render = page.getByRole("button", { name: "Render the sample briefing" });
+  const calibrate = async () => {
+    const runs: number[] = [];
+    for (let i = 0; i < 5; i++) runs.push(await page.evaluate(calibrationWorkload));
+    expect(runs.every((r) => r > 0)).toBe(true);
+    return runs;
+  };
+  const calibrationRuns = await calibrate();
 
   for (let pass = 0; pass <= BENCH_PASSES; pass++) {
     await render.click();
@@ -61,10 +88,14 @@ test("render speed: 8-bit Kokoro on WASM with 4 threads, the fixed sample", asyn
   const served = (await (await page.request.get(`https://127.0.0.1:${MIRROR_PORT}/__served`)).json()) as string[];
   expect(served).toContain("onnx/model_quantized.onnx");
 
+  calibrationRuns.push(...(await calibrate())); // before and after, in case the runner drifts
+  const calibrationSeconds = median(calibrationRuns);
+  const cpu = `${cpus()[0]?.model ?? "unknown CPU"} x ${cpus().length}`;
+
   const [warmUp, ...passes] = parseDoneLine(text, "all");
   const result = summarize(passes);
   const baseline = parseBaseline(JSON.parse(await readFile(BASELINE_FILE, "utf8")));
-  const verdict = compareToBaseline(result.realTimeFactor, baseline);
+  const verdict = compareToBaseline(result.realTimeFactor, baseline, undefined, calibrationSeconds);
   const report = {
     path: "wasm-4",
     model: "onnx/model_quantized.onnx (q8)",
@@ -74,6 +105,10 @@ test("render speed: 8-bit Kokoro on WASM with 4 threads, the fixed sample", asyn
     warmUp,
     realTimeFactor: result.realTimeFactor,
     speed: result.speed,
+    calibrationSeconds,
+    calibrationRuns,
+    calibratedRealTimeFactor: calibrated(result.realTimeFactor, calibrationSeconds),
+    cpu,
     baseline: baseline?.realTimeFactor ?? null,
     change: verdict.change,
     ok: verdict.ok,
@@ -88,6 +123,7 @@ test("render speed: 8-bit Kokoro on WASM with 4 threads, the fixed sample", asyn
     `Path wasm-4 (8-bit Kokoro, WASM, 4 threads), voice af_heart, ${result.audioSeconds.toFixed(1)} s of audio, median of ${passes.length} passes after a warm-up.`,
     `Real-time factor ${result.realTimeFactor.toFixed(3)} (render seconds per audio second; ${result.speed.toFixed(2)}x real time).`,
     `Passes: ${passes.map((p) => (p.renderSeconds / p.audioSeconds).toFixed(3)).join(", ")}; warm-up ${(warmUp.renderSeconds / warmUp.audioSeconds).toFixed(3)}.`,
+    `Runner: ${cpu}. Calibration ${calibrationSeconds.toFixed(3)} s (runs ${calibrationRuns.map((r) => r.toFixed(3)).join(", ")}); calibrated real-time factor ${calibrated(result.realTimeFactor, calibrationSeconds).toFixed(3)}.`,
     verdict.message,
     "CI has no GPU: the graphics-chip (WebGPU) number comes from the iPhone's render_log rows.",
   ];
