@@ -7,8 +7,9 @@
 // baseline in scripts/bench-render-baseline.json (lib/bench/render-bench.ts).
 //
 // The model files come from models/ (`npm run fetch:models`, SHA-256 verified) and the
-// kokoro-js package's voices, served in place of Hugging Face. The worker checks every
-// file's SHA-256 against its pin again, exactly as on the phone.
+// kokoro-js package's voices, served in place of Hugging Face by bench/model-mirror.mjs
+// (playwright.bench.config.ts). The worker checks every file's SHA-256 against its pin
+// again, exactly as on the phone.
 //
 // CI has no GPU, so the graphics-chip (WebGPU) path is not measured here: its speed is an
 // iPhone measurement, from render_log rows with render_path = 'webgpu'. A CI runner's CPU is
@@ -26,7 +27,7 @@ import { signIn } from "../e2e/sign-in";
 // Playwright loads this file as CommonJS, so paths come from the repository root (the
 // working directory of npm run bench:render), not import.meta.
 const MODELS_DIR = join(process.cwd(), "models");
-const VOICES_DIR = join(process.cwd(), "node_modules", "kokoro-js", "voices");
+const MIRROR_PORT = Number(process.env.BENCH_MIRROR_PORT ?? 54443);
 /** The files the WASM path loads; each must match its pin before the browser sees it. */
 const WASM_FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"];
 const BENCH_PASSES = Number(process.env.BENCH_PASSES ?? 3);
@@ -42,28 +43,6 @@ test("render speed: 8-bit Kokoro on WASM with 4 threads, the fixed sample", asyn
     expect(createHash("sha256").update(bytes!).digest("hex"), `${path} SHA-256`).toBe(pin?.sha256);
   }
 
-  const served: string[] = [];
-  await page.context().route(/^https:\/\/([a-z0-9-]+\.)*(huggingface\.co|hf\.co)\//, async (route) => {
-    const url = new URL(route.request().url());
-    const match = /^\/([^/]+\/[^/]+)\/resolve\/([0-9a-f]{40})\/(.+)$/.exec(url.pathname);
-    if (!match || match[1] !== kokoro.repo || match[2] !== kokoro.revision) return route.fulfill({ status: 404 });
-    const path = decodeURIComponent(match[3]);
-    if (path.includes("..")) return route.fulfill({ status: 404 });
-    const file = path.startsWith("voices/") ? join(VOICES_DIR, path.slice("voices/".length)) : join(MODELS_DIR, kokoro.repo, path);
-    const body = await readFile(file).catch(() => null);
-    if (!body) return route.fulfill({ status: 404 });
-    served.push(path);
-    return route.fulfill({
-      status: 200,
-      body,
-      headers: {
-        "content-type": "application/octet-stream",
-        "access-control-allow-origin": "*",
-        "cross-origin-resource-policy": "cross-origin",
-      },
-    });
-  });
-
   await signIn(page, "/spike/voice");
   await page.getByRole("radio", { name: "Standard, 4 threads" }).check();
   const log = page.locator("pre");
@@ -78,6 +57,8 @@ test("render speed: 8-bit Kokoro on WASM with 4 threads, the fixed sample", asyn
   expect(text).not.toContain("FAILED");
   expect(text).toContain("threads = 4");
   expect(text).toContain("isolated = true");
+  // The model came from the local mirror of the pinned files (bench/model-mirror.mjs).
+  const served = (await (await page.request.get(`https://127.0.0.1:${MIRROR_PORT}/__served`)).json()) as string[];
   expect(served).toContain("onnx/model_quantized.onnx");
 
   const [warmUp, ...passes] = parseDoneLine(text, "all");
