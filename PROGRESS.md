@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-02 (run 29) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-02 (run 30) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -16,7 +16,7 @@ Thalia checks
 Her iPhone log on `/spike/voice` (iOS Safari 27.2, cross-origin isolated): 8-bit WASM, 1 thread: model ready 7.7 s, sentences 2.2 to 2.5x slower than real time, "PLAYBACK BLOCKED: AbortError" on the first sentence. 4 threads: model ready 1.5 s, 57.4 s of audio in 93.4 s = 0.61x real time (a 10-minute briefing would take about 16 minutes). Plan, one run each:
 - A. **Done in run 28 (PR #48).** Graphics-chip (WebGPU) path: fp32 `onnx/model.onnx` pinned at the same commit (hash awaits Thalia, see Questions), path choice and fallback (`lib/briefing/render-path.ts`), `render_log.render_path`.
 - B. **Done in run 29 (PR #49).** Autoplay: the audio element is unlocked inside the tap (`lib/briefing/media-unlock.ts`), so the first sentence plays by itself.
-- C. Render speed as a measured, repeated check (`npm run bench:render`, real q8 model in headless Chromium in CI, fails on a >20% regression from the recorded baseline). CI has no GPU: the WebGPU number stays an iPhone measurement from `render_log`.
+- C. **Done in run 30 (PR #50).** Render speed as a measured, repeated check (`npm run bench:render`, real q8 model in headless Chromium in CI, fails on a >20% regression from the recorded baseline). CI has no GPU: the WebGPU number stays an iPhone measurement from `render_log`.
 
 ### Phase 2 plan, in order (one item per pass; GOAL.md priority order)
 1. **Done in run 19.** Pin and verify the runtime model downloads (a security rule, so first), the briefing script, the render-ahead step with its audio store and render report, and the order setting with its migration and RLS tests.
@@ -115,6 +115,7 @@ Your iPhone check, "Tap-to-ask plays and records cleanly on a real iPhone":
 4. If all is well, tick "Tap-to-ask plays and records cleanly on a real iPhone" in GOAL.md.
 
 ## Questions for Thalia
+- **Add the render benchmark to GOAL.md section 4? New (run 30).** `npm run bench:render` runs in the CI models job and fails when the calibrated real-time factor is more than 20% above `scripts/bench-render-baseline.json`. Agents do not edit GOAL.md; add a row there if you want it in the check table. The baseline comes from one runner (AMD EPYC 7763); widen the tolerance if it proves noisy.
 - **Please confirm one new model hash. New (run 28), needed before the graphics-chip path is trusted.** File `onnx/model.onnx` in `onnx-community/Kokoro-82M-v1.0-ONNX` at commit `1939ad2a8e416c0acfeecc08a694d14ef25f2231` (the commit you confirmed on 2026-11-24): **325,532,232 bytes, SHA-256 `8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb`**. Where to compare: https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model.onnx (the file page shows "SHA256" under the Git LFS details). It came from the first CI fetch (Actions run 47023055856), which matched it against the Hub's published LFS SHA-256; recorded in `scripts/model-pins.json`. Say "confirmed" or tell me if it differs.
 - **The graphics-chip path downloads about 326 MB once (the 8-bit model was 92 MB). New (run 28), FYI.** It is kept in the phone's Cache Storage after the first time, so open `/listen` on Wi-Fi once. If iOS ever clears the cache, it downloads again. If the size is a problem, the alternative is half precision (`model_fp16.onnx`, about half the size), which would need its own pin and has more WebGPU quirks; I have not tried it.
 - **Render budget for one briefing: are these limits right? New (run 26), set provisionally.** Rendering happens on your phone, so it costs no money ($0 on the server: no function time, no Supabase Storage, no paid API). What it costs is your phone's time and storage, so the budget is: (1) the phone renders a minute of audio in at most a minute (real-time factor 1.0 or less); (2) at most 5 minutes of rendering per briefing, counting every render of it (a voice or speed change renders it again), because `/listen` renders before Play appears and this is your wait; (3) at most 150 MB of stored clips per briefing, about 26 minutes of audio. The money budget per briefing goes to the summary model: $0.10 per briefing ($3.10 over 31 days), which leaves about $1.90 of the $5 monthly target for Phase 3's spoken answers. A briefing over a limit is flagged in its log check; nothing shows on screen. Options: (a) keep these (provisional); (b) other limits, for example a shorter wait. No iPhone render time has been measured yet; your sign-off test below gives the first one.
@@ -167,6 +168,18 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-02 run 30
+- Picked: Run C, a render speed benchmark. Branch `agent/phase2-render-bench` (stacked on #49).
+- Tests first: `lib/bench/render-bench.test.ts` (12) and `bench/model-mirror.test.ts` (2).
+- Built: `npm run bench:render` (`bench/render.bench.ts`). It renders `/spike/voice`'s 57.4 s sample on wasm-4 with the real pinned q8 model in headless Chromium: 1 warm-up and 3 passes, then the median. The model files come from a local HTTPS mirror (`bench/model-mirror.mjs`) because Playwright routing closes the browser on bodies over about 60 MB. The CPU calibration was added because runners differ. The CI models job runs it.
+- Real-time factors on CI (render s / audio s; the 3 passes in each run agree within 1%):
+  - 47029036544: 1.737 (CPU not logged)
+  - 47030799182: 2.084
+  - 47032862728: 2.064, EPYC 7763, calibrated 10.433 = **baseline**
+  - 47035047924: 1.770, Xeon 6975P-C, calibrated 9.628 (8% faster, pass)
+- WebGPU: not measurable in CI (no GPU). It comes from the iPhone's `render_log`.
+- Checks before → after: unit and DB 1223 → 1237. Typecheck, lint, secret scan (0) and UI tests pass. CI push run green.
+- PR: #50. Stop: Runs A to C are done; the session ends here on the session lead's instruction (scope limited to A to C).
 ### 2026-12-02 run 29
 - Picked: Run B of Thalia's 2026-12-02 list, the autoplay block ("PLAYBACK BLOCKED: AbortError" on `/spike/voice`'s first sentence). Branch `agent/phase2-autoplay-unlock` from `agent/phase2-webgpu-render` (stacked on #48).
 - Measured first: as at the end of run 28 (unit and DB 1215, UI 45, all green in CI).
