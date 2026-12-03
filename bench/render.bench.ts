@@ -87,6 +87,7 @@ test("render speed: 8-bit Kokoro on WASM with 4 threads, the fixed sample", asyn
     "### Render speed (npm run bench:render)",
     `Path wasm-4 (8-bit Kokoro, WASM, 4 threads), voice af_heart, ${result.audioSeconds.toFixed(1)} s of audio, median of ${passes.length} passes after a warm-up.`,
     `Real-time factor ${result.realTimeFactor.toFixed(3)} (render seconds per audio second; ${result.speed.toFixed(2)}x real time).`,
+    `Passes: ${passes.map((p) => (p.renderSeconds / p.audioSeconds).toFixed(3)).join(", ")}; warm-up ${(warmUp.renderSeconds / warmUp.audioSeconds).toFixed(3)}.`,
     verdict.message,
     "CI has no GPU: the graphics-chip (WebGPU) number comes from the iPhone's render_log rows.",
   ];

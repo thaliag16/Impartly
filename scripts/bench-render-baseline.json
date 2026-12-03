@@ -1,4 +1,4 @@
 {
-  "realTimeFactor": null,
-  "recordedFrom": "Not recorded yet: the first CI run of npm run bench:render prints the value to record here."
+  "realTimeFactor": 1.737,
+  "recordedFrom": "First CI run of npm run bench:render: GitHub Actions run 47029036544 (commit 0e8315b, 2026-12-02), ubuntu-24.04 runner, headless Chromium, wasm-4 (8-bit Kokoro, WASM, 4 threads), af_heart, 57.4 s of audio, median of 3 passes after a warm-up: 1.737 render seconds per audio second (0.58x real time)."
 }
