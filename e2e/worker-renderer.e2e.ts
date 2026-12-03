@@ -66,3 +66,26 @@ test("the briefing render path requests no jsDelivr URL and fails cleanly withou
   expect(urls.some((u) => /huggingface\.co/.test(u)), "the model was requested from the pinned commit").toBe(true);
   expect(urls.filter((u) => /huggingface\.co/.test(u)).every((u) => /\/resolve\/[0-9a-f]{40}\//.test(u))).toBe(true);
 });
+
+test("the graphics-chip path is no longer refused: it loads the runtime and asks for the pinned model", async ({ page }) => {
+  const requests: string[] = [];
+  page.context().on("request", (r) => requests.push(r.url()));
+  await page.context().route(/^https:\/\/cdn\.jsdelivr\.net\//, (route) => route.abort());
+  await page.context().route(/^https:\/\/([a-z0-9-]+\.)*(huggingface\.co|hf\.co)\//, (route) =>
+    route.fulfill({ status: 503, body: "unavailable in UI tests" }),
+  );
+
+  await signIn(page, "/spike/voice");
+  await page.getByRole("radio", { name: /Graphics chip/ }).check();
+  await page.getByRole("button", { name: "Render the sample briefing" }).click();
+
+  const log = page.locator("pre");
+  // The runtime is prepared for the graphics chip too (its WebGPU code runs inside the same WASM runtime).
+  await expect(log).toContainText(`runtime ${RUNTIME_PATH}ort-wasm-simd-threaded.jsep.wasm verified, device = webgpu`, { timeout: 30_000 });
+  await expect(log).toContainText(/FAILED \(model\): .*HTTP 503/, { timeout: 30_000 });
+  await expect(log).not.toContainText(/not pinned/);
+  expect(requests.filter((u) => u.includes("jsdelivr"))).toEqual([]);
+  const hub = requests.filter((u) => /huggingface\.co/.test(u));
+  expect(hub.length).toBeGreaterThan(0);
+  expect(hub.every((u) => u.includes("/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/"))).toBe(true);
+});

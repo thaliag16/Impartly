@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-11-24 (run 26) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-02 (run 28) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -11,6 +11,12 @@ Agent-checkable (GOAL.md Phase 2)
 
 Thalia checks
 - [ ] I listen every day for a week
+
+### Render speed on the phone (approved by Thalia 2026-12-02, relayed by the session lead)
+Her iPhone log on `/spike/voice` (iOS Safari 27.2, cross-origin isolated): 8-bit WASM, 1 thread: model ready 7.7 s, sentences 2.2 to 2.5x slower than real time, "PLAYBACK BLOCKED: AbortError" on the first sentence. 4 threads: model ready 1.5 s, 57.4 s of audio in 93.4 s = 0.61x real time (a 10-minute briefing would take about 16 minutes). Plan, one run each:
+- A. **Done in run 28 (PR #48).** Graphics-chip (WebGPU) path: fp32 `onnx/model.onnx` pinned at the same commit (hash awaits Thalia, see Questions), path choice and fallback (`lib/briefing/render-path.ts`), `render_log.render_path`.
+- B. Autoplay: unlock the audio inside the tap so the first sentence plays by itself.
+- C. Render speed as a measured, repeated check (`npm run bench:render`, real q8 model in headless Chromium in CI, fails on a >20% regression from the recorded baseline). CI has no GPU: the WebGPU number stays an iPhone measurement from `render_log`.
 
 ### Phase 2 plan, in order (one item per pass; GOAL.md priority order)
 1. **Done in run 19.** Pin and verify the runtime model downloads (a security rule, so first), the briefing script, the render-ahead step with its audio store and render report, and the order setting with its migration and RLS tests.
@@ -109,6 +115,8 @@ Your iPhone check, "Tap-to-ask plays and records cleanly on a real iPhone":
 4. If all is well, tick "Tap-to-ask plays and records cleanly on a real iPhone" in GOAL.md.
 
 ## Questions for Thalia
+- **Please confirm one new model hash. New (run 28), needed before the graphics-chip path is trusted.** File `onnx/model.onnx` in `onnx-community/Kokoro-82M-v1.0-ONNX` at commit `1939ad2a8e416c0acfeecc08a694d14ef25f2231` (the commit you confirmed on 2026-11-24): **325,532,232 bytes, SHA-256 `8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb`**. Where to compare: https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model.onnx (the file page shows "SHA256" under the Git LFS details). It came from the first CI fetch (Actions run 47023055856), which matched it against the Hub's published LFS SHA-256; recorded in `scripts/model-pins.json`. Say "confirmed" or tell me if it differs.
+- **The graphics-chip path downloads about 326 MB once (the 8-bit model was 92 MB). New (run 28), FYI.** It is kept in the phone's Cache Storage after the first time, so open `/listen` on Wi-Fi once. If iOS ever clears the cache, it downloads again. If the size is a problem, the alternative is half precision (`model_fp16.onnx`, about half the size), which would need its own pin and has more WebGPU quirks; I have not tried it.
 - **Render budget for one briefing: are these limits right? New (run 26), set provisionally.** Rendering happens on your phone, so it costs no money ($0 on the server: no function time, no Supabase Storage, no paid API). What it costs is your phone's time and storage, so the budget is: (1) the phone renders a minute of audio in at most a minute (real-time factor 1.0 or less); (2) at most 5 minutes of rendering per briefing, counting every render of it (a voice or speed change renders it again), because `/listen` renders before Play appears and this is your wait; (3) at most 150 MB of stored clips per briefing, about 26 minutes of audio. The money budget per briefing goes to the summary model: $0.10 per briefing ($3.10 over 31 days), which leaves about $1.90 of the $5 monthly target for Phase 3's spoken answers. A briefing over a limit is flagged in its log check; nothing shows on screen. Options: (a) keep these (provisional); (b) other limits, for example a shorter wait. No iPhone render time has been measured yet; your sign-off test below gives the first one.
 - **The app does not store what each summary costs. New (run 26), FYI, decision later.** The summarizer reports token counts and the provider's cost on each call (`onUsage`), but the scheduled pull does not save them, so the summarizer's cost per briefing cannot be read from the app's own data yet. For now the check projects it from the five real-model eval runs (20 summaries each, $0.0025 to $0.0144 as the provider reported), scaled to a full briefing of 30 summaries (the pipeline's cap): **$0.004 to $0.022 per briefing, within the $0.10 limit**. Recording real usage needs a schema change and touches the summarizer path (which also re-runs the paid eval), so I left it for a later pass. Options: (a) leave it as an eval-based estimate; (b) add a usage table (tokens and reported cost per summary, no text) in a later pass. I lean (b) once real briefings run.
 - **The listening settings are on their own page, linked from Settings, with dropdowns for voice and speed. New (run 25), look call, set provisionally.** `/settings` keeps the delivery time and gains a "How you listen" card with a "Voice, speed and order" button that opens `/settings/listening`. A separate page because GOAL.md 1a allows one watermelon action per screen, and each form has its own Save. Voice and speed are native dropdowns (as the delivery time is): VoiceOver reads them as pop-up buttons, and 31 speeds would not fit as chips. Order is a numbered list with Up and Down buttons on each newsletter; switched-off newsletters stay in the list, marked "Switched off". The player's voice and speed chips now open this page. Options: (a) keep it as is (provisional); (b) put everything on `/settings` with one Save for both; (c) chips for the voice instead of a dropdown. I lean (a).
@@ -133,7 +141,7 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Model hashes (Kokoro and Moonshine):** confirmed by Thalia against Hugging Face on 2026-11-24. Kokoro `onnx-community/Kokoro-82M-v1.0-ONNX` at `1939ad2a8e416c0acfeecc08a694d14ef25f2231`; Moonshine `onnx-community/moonshine-base-ONNX` at `b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad` (Base, fp32 encoder, q4 decoder). Recorded in `scripts/model-pins.json`.
 - **Model source:** `onnx-community` conversions, the ones kokoro-js and Transformers.js load.
 - **Voice files:** raw float32 `.bin` voice files (`af_heart`, `bm_daniel`) are allowed; they are pinned by SHA-256 (run 19).
-- **Kokoro model size:** the 8-bit model only. The unpinned fp32 "Graphics chip" path on `/spike/voice` stays refused.
+- **Kokoro model size:** the 8-bit model only. The unpinned fp32 "Graphics chip" path on `/spike/voice` stays refused. **Superseded 2026-12-02:** Thalia approved the graphics-chip (WebGPU) path with the fp32 model pinned by the same method (run 28); its hash awaits her confirmation (Questions).
 - **Email:** no per-user email addresses (that idea is dropped). Gmail stays an optional source for self-hosters; not a gate. (Open follow-up on forwarding in Questions.)
 - **Term Sheet:** option (a), addable as a preview, `verified: false`, with the note "Fortune marks Term Sheet as for subscribers, so Impartly reads only the public opening of each issue."
 - **Partial issues:** the briefing says "This one is a preview; the rest is for paid subscribers." before a partial summary.
@@ -159,6 +167,30 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-02 run 28
+- Picked: Run A of Thalia's 2026-12-02 priority list (render speed on the phone): enable the graphics-chip (WebGPU) path. Branch `agent/phase2-webgpu-render` from `main`. Numbered 28 because run 27 is the open PR #42 (`agent/cost-summaries`).
+- Measured first (local, `main` at 2f7a6f0): typecheck, lint, secret scan (0), unit and DB tests 1189/1189 (PostgreSQL 16 in `/tmp`), eval harness self-test, build, UI tests 44/44: all pass.
+- **Tests first** (each failed for the right reason: missing module, `discover` not exported, missing column, missing pin):
+  - `lib/briefing/render-path.test.ts` (17): adapter found / null / throws / never answers (timeout) / not a GPU object; path choice (WebGPU, else wasm-4 when isolated, else wasm-1); fallback order; `prepareRenderer` uses the first path that loads, disposes failed ones, falls back on a silent or non-finite warm-up render, rejects with the last error, stops on abort; `warmUpCheck`.
+  - `scripts/fetch-models.test.ts` (+5, fake Hub): a file added to a pinned model is fetched at the pinned commit, never `main`; refuses another commit, an LFS mismatch, or an existing pin that no longer matches; `main` only for an unpinned model.
+  - `lib/speech/pins.test.ts` (+1): each device's model file is pinned at the pinned commit. `render-log.test.ts` (+3): `render_path` mapped, unknown or missing refused.
+  - DB (real Postgres): `render_path` stored, legacy rows null, column list, an unknown path refused by the check; `rls.test.ts` column list.
+  - UI: `e2e/worker-renderer.e2e.ts` (+1): the graphics-chip option prepares the verified runtime ("device = webgpu"), fails cleanly at the model stage (HTTP 503 in tests), is no longer refused, and every Hugging Face request is at the pinned commit. `e2e/render-log.e2e.ts`: `render_path` is "stand-in".
+  - Model job: `tests/speech/kokoro-gpu-model.models.ts`: the pinned fp32 file renders a full sentence in both voices on CPU (CI has no GPU).
+- **Built:**
+  - Pin: `onnx/model.onnx` added to `scripts/model-pins.json` without a hash, pushed, and the CI models job (run 47023055856) fetched it at `1939ad2a` and matched the Hub's LFS SHA-256: 325,532,232 bytes, `8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb`. Pinned in the next commit. The four existing Kokoro pins were re-verified in the same fetch. **Awaiting Thalia's confirmation** (Questions).
+  - `scripts/fetch-models.mjs`: `discover()` uses the pinned commit when there is one, checks existing pins, takes injectable `download`/`log`. `lib/speech/pins.ts` leaves out any listed file without a SHA-256.
+  - `lib/speech/kokoro.ts`: `KOKORO_GPU_DTYPE` ("fp32"), `kokoroLoadOptions(device)`, `kokoroModelFile(device)`; still the only place model and dtype names live.
+  - `lib/briefing/kokoro.worker.ts`: the WebGPU refusal is gone; both devices prepare the verified ONNX Runtime (its WebGPU code runs in the same `.jsep.wasm`) and load through the pinned loader. Dead `app/spike/voice/worker.ts` removed (not imported since run 23).
+  - `lib/briefing/render-path.ts`: path choice, fallback and the warm-up check (one short word in Heart; samples must exist, be finite and not silent; only on the graphics chip).
+  - `/listen`: loads the renderer through the path logic before rendering, logs the path. `/spike/voice`: new default engine "Automatic", log lines `AUTOMATIC: ...`, `PATH ...`; Stop also ends a loading path.
+  - Migration `20261202120000_render_log_path.sql`: `render_path text` with a check, nullable for old rows; insert granted on that column only; RLS policies unchanged. Fake PostgREST knows the column.
+- **Not covered:** WebGPU itself (CI has no GPU, and the UI tests use no model). Its speed and output on the iPhone come from Thalia's test and her `render_log` rows (`render_path = 'webgpu'`).
+- **Checks before → after (local):** unit and DB 1189 → 1215, UI 44 → 45; typecheck, lint, secret scan (0), build pass. **CI** on 34c747a (run 47023622038): checks green (1215/1215, UI 45/45), speech model tests green (13/13: fp32 on CPU 5.80 s of audio in 2.03 s; q8 worker renderer 9.22 s in 4.23 s); summary eval skipped as designed. The first push (cad60c3, run 47023055856) was red on purpose: it carried the unhashed entry so CI would print the hash.
+- New packages: none. Paid dependency: none. Secret: none. Table: `render_log` gains a column (RLS kept, tested). Notices: Kokoro entry updated for the fp32 file.
+- PR: #48 (base `main`). Merge note: #42 also touches `render-log.ts` and `rls.test.ts`.
+- Stop condition: none hit.
+- Next: Run B, autoplay.
 ### 2026-11-24 run 26
 - Picked: Phase 2 plan item 6, the render cost log (the last unchecked Phase 2 agent-checkable item). Branch `agent/phase2-render-log` from `agent/phase2-listen-settings` (stacked on PR #39).
 - Measured first: as at the end of run 25 (7/7 in CI). DB tests locally 194/194 on PostgreSQL 16 in `/tmp`.

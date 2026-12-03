@@ -31,6 +31,7 @@ function row(over: Record<string, unknown> = {}) {
       },
       DELIVERY,
       "mobile",
+      "wasm-4",
     ),
   );
   if (!parsed.ok) throw new Error("fixture row is invalid");
@@ -78,8 +79,19 @@ describe.skipIf(!databaseUrl)("render log on real Postgres", () => {
       rendered_audio_seconds: 55,
       render_seconds: 33.3,
       device_class: "mobile",
+      render_path: "wasm-4",
     });
     expect((stored[0].delivery_at as Date).toISOString()).toBe(DELIVERY);
+  });
+
+  it("rows written before the render path was recorded keep a null path; a granted column for new rows", async () => {
+    const legacy = row();
+    delete (legacy as Record<string, unknown>).render_path;
+    const r = await attempt(db.admin, { kind: "user", id: B }, ...insertSql(legacy));
+    expect(r.error).toBeNull();
+    const paths = (await q("select render_path from public.render_log where user_id = $1", [B])).rows;
+    expect(paths).toEqual([{ render_path: null }]);
+    await q("delete from public.render_log where user_id = $1", [B]);
   });
 
   it("holds no IP address, user agent or other fingerprint column", async () => {
@@ -101,6 +113,7 @@ describe.skipIf(!databaseUrl)("render log on real Postgres", () => {
       "render_seconds",
       "device_class",
       "created_at",
+      "render_path",
     ]);
   });
 
@@ -146,6 +159,7 @@ describe.skipIf(!databaseUrl)("render log on real Postgres", () => {
     ["negative render time", { render_seconds: -1 }],
     ["rendered audio longer than the briefing", { rendered_audio_seconds: 71 }],
     ["an unknown device class", { device_class: "iPhone 15 Pro" }],
+    ["an unknown render path", { render_path: "cuda" }],
   ])("refuses %s, even from the server", async (_label, over) => {
     const r = await attempt(db.admin, { kind: "service" }, ...insertSql(row({ user_id: A, ...over })));
     expect(r.error?.code).toBe(CHECK);

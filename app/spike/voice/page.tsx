@@ -8,6 +8,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { renderAhead, type AudioClip, type ClipStore } from "../../../lib/briefing/render-ahead";
 import type { BriefingScript } from "../../../lib/briefing/script";
+import {
+  chooseRenderPath,
+  fallbackPaths,
+  prepareRenderer,
+  renderPathOptions,
+  warmUpCheck,
+  type GpuLike,
+  type RenderPath,
+} from "../../../lib/briefing/render-path";
 import { createWorkerRenderer, type RendererEvent, type WorkerRenderer } from "../../../lib/briefing/worker-renderer";
 import { splitSentences } from "../../../lib/speech/sentences";
 import { encodeWav } from "../../../lib/speech/wav";
@@ -19,10 +28,11 @@ const VOICES = [
 type VoiceId = (typeof VOICES)[number]["id"];
 
 const ENGINES = [
-  { id: "wasm-1", label: "Standard, 1 thread (slowest, most reliable)", device: "wasm", threads: 1 },
-  { id: "wasm-4", label: "Standard, 4 threads", device: "wasm", threads: 4 },
-  { id: "webgpu", label: "Graphics chip (bigger download)", device: "webgpu", threads: 1 },
-] as const;
+  { id: "auto", label: "Automatic (what the briefing uses: graphics chip if there is one)", path: null },
+  { id: "wasm-1", label: "Standard, 1 thread (slowest, most reliable)", path: "wasm-1" },
+  { id: "wasm-4", label: "Standard, 4 threads", path: "wasm-4" },
+  { id: "webgpu", label: "Graphics chip (WebGPU; about 330 MB download the first time)", path: "webgpu" },
+] as const satisfies readonly { id: string; label: string; path: RenderPath | null }[];
 type EngineId = (typeof ENGINES)[number]["id"];
 
 // About 150 words, written the way a spoken summary would be.
@@ -63,7 +73,7 @@ export default function VoiceTest() {
   const waitingSince = useRef(0);
   const parts = useRef<Float32Array[]>([]);
 
-  const [engine, setEngine] = useState<EngineId>("wasm-1");
+  const [engine, setEngine] = useState<EngineId>("auto");
   const [voice, setVoice] = useState<VoiceId>("af_heart");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
@@ -142,20 +152,54 @@ export default function VoiceTest() {
     }
 
     const choice = ENGINES.find((item) => item.id === engine) ?? ENGINES[0];
-    if (!renderer.current || loadedEngine.current !== engine) {
-      renderer.current?.dispose();
-      const threads = self.crossOriginIsolated ? choice.threads : 1;
-      renderer.current = createWorkerRenderer({
-        device: choice.device,
-        threads,
-        onEvent: (event) => latestOnEvent.current(event),
-      });
-      loadedEngine.current = engine;
-      log(`LOADING model: ${choice.label}`);
-    }
     const controller = new AbortController();
     run$.current = controller;
-
+    if (!renderer.current || loadedEngine.current !== engine) {
+      renderer.current?.dispose();
+      renderer.current = null;
+      const isolated = self.crossOriginIsolated === true;
+      let paths: RenderPath[];
+      if (choice.path) {
+        // A fixed engine; without cross-origin isolation threads are not possible.
+        paths = [choice.path === "wasm-4" && !isolated ? "wasm-1" : choice.path];
+      } else {
+        const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
+        const first = await chooseRenderPath({ gpu, crossOriginIsolated: isolated });
+        log(`AUTOMATIC: graphics chip adapter ${first === "webgpu" ? "found" : "not found"}, isolated = ${isolated}`);
+        paths = fallbackPaths(first, isolated);
+      }
+      log(`LOADING model: ${choice.label}`);
+      try {
+        const ready = await prepareRenderer({
+          paths,
+          create: (path) => {
+            log(`PATH ${path}: loading`);
+            // Kept in the ref while it loads, so Stop can end it.
+            renderer.current = createWorkerRenderer({ ...renderPathOptions(path), onEvent: (event) => latestOnEvent.current(event) });
+            return renderer.current;
+          },
+          check: (created, path) => (path === "webgpu" ? warmUpCheck(created.render, controller.signal) : Promise.resolve()),
+          onFallback: (from, error) => log(`PATH ${from} FAILED, trying the next: ${error.message}`),
+          signal: controller.signal,
+        });
+        renderer.current = ready.renderer;
+        loadedEngine.current = engine;
+        log(`PATH: ${ready.path}`);
+      } catch (error) {
+        renderer.current = null;
+        loadedEngine.current = null;
+        if (!controller.signal.aborted) {
+          const stage = (error as { stage?: string }).stage;
+          log(`FAILED${stage ? ` (${stage})` : ""}: ${(error as Error).message}`);
+        }
+        if (run$.current === controller) {
+          run$.current = null;
+          setProgress("");
+          setBusy(false);
+        }
+        return;
+      }
+    }
     // Each sentence plays as soon as render-ahead stores it.
     let sampleRate = 24000;
     let index = 0;
@@ -320,13 +364,14 @@ export default function VoiceTest() {
       <h2 style={{ fontSize: 18, margin: "20px 0 8px" }}>What to test</h2>
       <ol style={{ margin: 0, paddingLeft: 22, lineHeight: 1.5 }}>
         <li>
-          Render with Heart on &quot;Standard, 1 thread&quot;. Speech should start by itself once
-          the first sentence is ready. Watch the seconds counter: if one step passes 60 seconds,
+          Render with Heart on &quot;Automatic&quot;. The log names the path it picked
+          (&quot;PATH: webgpu&quot; is the graphics chip). Speech should start by itself once the
+          first sentence is ready. Watch the seconds counter: if one step passes 60 seconds,
           press Stop.
         </li>
-        <li>Then try &quot;Standard, 4 threads&quot;. Does it render, and is it faster?</li>
+        <li>Note the DONE line: above 1 means it renders faster than you listen.</li>
+        <li>Then try &quot;Graphics chip&quot; and &quot;Standard, 4 threads&quot; to compare.</li>
         <li>Switch to Daniel and render again to hear the second voice.</li>
-        <li>Optional: try the graphics chip engine.</li>
         <li>Copy the log and send it over, with a word on how each voice sounds.</li>
       </ol>
 

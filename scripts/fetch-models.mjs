@@ -14,7 +14,9 @@
 // resolves `main` to a commit, downloads each file at that commit, cross-checks the
 // bytes against the hashes the Hugging Face API publishes for them (LFS SHA-256, or git
 // blob SHA-1 for small files), prints the values to paste into model-pins.json, and
-// EXITS 1. An unpinned model can never pass. See PROGRESS.md (run 5).
+// EXITS 1. An unpinned model can never pass. See PROGRESS.md (run 5). A file added to an
+// already-pinned model (listed without a sha256) is fetched the same way at the pinned
+// commit, never `main` (PROGRESS.md, run 28).
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -161,22 +163,38 @@ async function fetchPinned(model) {
 }
 
 // Trust on first use. Never returns success.
-async function discover(model) {
-  console.log(`${model.repo}: NOT PINNED. Resolving main and computing hashes (trust on first use).`);
-  const infoUrl = `${HUB}/api/models/${model.repo}/revision/main?blobs=true`;
-  const info = JSON.parse((await download(infoUrl)).toString("utf8"));
+//
+// For a model with no pinned revision, `main` is resolved to a commit. For a model that is
+// already pinned to a commit but lists a file without a SHA-256 (a file added later, such
+// as onnx/model.onnx for the graphics-chip path), the pinned commit is used, never `main`,
+// and every file that already has a pin must still match it. Either way each file's bytes
+// are cross-checked against the hash the Hub's API publishes for it at that commit.
+// `download` and `log` are injectable for tests.
+/**
+ * @param {{ repo: string, revision: string | null, files: { path: string, sha256?: string | null }[] }} model
+ * @param {{ download?: (url: string) => Promise<Buffer>, log?: (message: string) => void }} [options]
+ */
+export async function discover(model, { download: get = download, log = console.log } = {}) {
+  const pinnedRevision = isCommitHash(model.revision) ? model.revision : null;
+  const ref = pinnedRevision ?? "main";
+  log(`${model.repo}: NOT PINNED. Resolving ${ref} and computing hashes (trust on first use).`);
+  const infoUrl = `${HUB}/api/models/${model.repo}/revision/${ref}?blobs=true`;
+  const info = JSON.parse((await get(infoUrl)).toString("utf8"));
   const revision = info.sha;
-  if (!isCommitHash(revision)) throw new Error(`Hub returned no commit hash for main: ${revision}`);
-  console.log(`  main is commit ${revision}`);
-  console.log(`  repo files: ${info.siblings.map((sibling) => sibling.rfilename).join(", ")}`);
+  if (!isCommitHash(revision)) throw new Error(`Hub returned no commit hash for ${ref}: ${revision}`);
+  if (pinnedRevision && revision !== pinnedRevision) {
+    throw new Error(`Hub answered for commit ${revision}, not the pinned commit ${pinnedRevision}`);
+  }
+  log(`  ${ref} is commit ${revision}`);
+  log(`  repo files: ${info.siblings.map((sibling) => sibling.rfilename).join(", ")}`);
   const siblings = new Map(info.siblings.map((sibling) => [sibling.rfilename, sibling]));
 
-  const pinned = [];
+  const found = [];
   for (const file of model.files) {
     if (!isAllowedModelFile(file.path)) throw new Error(`${file.path}: file type not allowed`);
     const sibling = siblings.get(file.path);
     if (!sibling) throw new Error(`${file.path}: not in the repository at ${revision}`);
-    const bytes = await download(resolveUrl(model, revision, { path: file.path }));
+    const bytes = await get(resolveUrl(model, revision, { path: file.path }));
     const sha256 = sha256Bytes(bytes);
     let crossCheck;
     if (sibling.lfs?.sha256) {
@@ -188,19 +206,28 @@ async function discover(model) {
     } else {
       throw new Error(`${file.path}: the Hub published no hash to cross-check against`);
     }
+    const existing = isSha256(file.sha256);
+    if (existing && file.sha256 !== sha256) {
+      throw new Error(`${file.path}: bytes at ${revision} do not match its existing pin ${file.sha256}`);
+    }
     if (file.path === "config.json") {
       const config = JSON.parse(bytes.toString("utf8"));
       if (JSON.stringify(config).includes("use_external_data_format")) {
-        console.log("  WARNING: config.json mentions use_external_data_format; an .onnx_data file may be needed");
+        log("  WARNING: config.json mentions use_external_data_format; an .onnx_data file may be needed");
       }
     }
-    console.log(`  ${file.path}: ${bytes.length} bytes, sha256 ${sha256} (${crossCheck})`);
-    pinned.push({ path: file.path, sha256 });
+    log(`  ${file.path}: ${bytes.length} bytes, sha256 ${sha256} (${crossCheck}${existing ? ", matches its existing pin" : ", NEW"})`);
+    found.push({ path: file.path, sha256, bytes: bytes.length, crossCheck, existing });
   }
-  const suggestion = { ...model, revision, pinnedFrom: "first CI fetch (trust on first use), Thalia to confirm", files: pinned };
-  console.log("\nPaste into scripts/model-pins.json after review:\n");
-  console.log(JSON.stringify(suggestion, null, 2));
-  return false;
+  const suggestion = {
+    ...model,
+    revision,
+    pinnedFrom: "first CI fetch (trust on first use), Thalia to confirm",
+    files: found.map(({ path, sha256 }) => ({ path, sha256 })),
+  };
+  log("\nPaste into scripts/model-pins.json after review:\n");
+  log(JSON.stringify(suggestion, null, 2));
+  return { ok: false, revision, files: found };
 }
 
 async function main() {
@@ -217,7 +244,7 @@ async function main() {
       } else if (isPinned(model)) {
         ok = (await fetchPinned(model)) && ok;
       } else {
-        ok = (await discover(model)) && ok;
+        ok = (await discover(model)).ok && ok;
       }
     } catch (error) {
       console.error(`${name}: ${error.message}`);
