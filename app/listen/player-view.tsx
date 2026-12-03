@@ -28,6 +28,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFakeRenderer } from "../../lib/briefing/fake-renderer";
+import { unlockMedia, type MediaUnlock } from "../../lib/briefing/media-unlock";
 import { BRIEFING_TITLE, createPlayer, type Player, type PlayerState } from "../../lib/briefing/player";
 import { buildQueue, loadClips, waveformLevels, type Timeline } from "../../lib/briefing/queue";
 import { deviceClassHint, renderLogInput, shouldLogRender, type LoggedRenderPath, type RenderLogOutcome } from "../../lib/briefing/render-log";
@@ -98,6 +99,7 @@ export function PlayerView({
   const endCueRef = useRef<HTMLAudioElement | null>(null);
   const playerRef = useRef<Player | null>(null);
   const unlocked = useRef(false);
+  const cueUnlocks = useRef(new Map<HTMLAudioElement, MediaUnlock>());
   const asking = useRef(false);
 
   const [phase, setPhase] = useState<Phase>({ kind: "preparing", done: 0, total: script.sentences.length });
@@ -244,22 +246,13 @@ export function PlayerView({
 
   // iPhones only let a page start sound after a tap: play each cue silently once, during
   // the first Play tap, so they can sound later without one.
+  // (lib/briefing/media-unlock.ts: a later cue claims its element, so the unlock can never
+  // pause a cue that is sounding.)
   const unlockCues = useCallback(() => {
     if (unlocked.current) return;
     unlocked.current = true;
     for (const element of [startCueRef.current, endCueRef.current]) {
-      if (!element) continue;
-      element.muted = true;
-      element
-        .play()
-        .then(() => {
-          element.pause();
-          element.currentTime = 0;
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          element.muted = false;
-        });
+      if (element) cueUnlocks.current.set(element, unlockMedia(element));
     }
   }, []);
 
@@ -275,6 +268,7 @@ export function PlayerView({
           resolve();
         };
         element.addEventListener("ended", finish);
+        cueUnlocks.current.get(element)?.release();
         element.currentTime = 0;
         element.play().catch(finish);
         window.setTimeout(finish, 1500);

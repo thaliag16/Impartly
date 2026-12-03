@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-02 (run 28) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-02 (run 29) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -15,7 +15,7 @@ Thalia checks
 ### Render speed on the phone (approved by Thalia 2026-12-02, relayed by the session lead)
 Her iPhone log on `/spike/voice` (iOS Safari 27.2, cross-origin isolated): 8-bit WASM, 1 thread: model ready 7.7 s, sentences 2.2 to 2.5x slower than real time, "PLAYBACK BLOCKED: AbortError" on the first sentence. 4 threads: model ready 1.5 s, 57.4 s of audio in 93.4 s = 0.61x real time (a 10-minute briefing would take about 16 minutes). Plan, one run each:
 - A. **Done in run 28 (PR #48).** Graphics-chip (WebGPU) path: fp32 `onnx/model.onnx` pinned at the same commit (hash awaits Thalia, see Questions), path choice and fallback (`lib/briefing/render-path.ts`), `render_log.render_path`.
-- B. Autoplay: unlock the audio inside the tap so the first sentence plays by itself.
+- B. **Done in run 29 (PR #49).** Autoplay: the audio element is unlocked inside the tap (`lib/briefing/media-unlock.ts`), so the first sentence plays by itself.
 - C. Render speed as a measured, repeated check (`npm run bench:render`, real q8 model in headless Chromium in CI, fails on a >20% regression from the recorded baseline). CI has no GPU: the WebGPU number stays an iPhone measurement from `render_log`.
 
 ### Phase 2 plan, in order (one item per pass; GOAL.md priority order)
@@ -167,6 +167,18 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-02 run 29
+- Picked: Run B of Thalia's 2026-12-02 list, the autoplay block ("PLAYBACK BLOCKED: AbortError" on `/spike/voice`'s first sentence). Branch `agent/phase2-autoplay-unlock` from `agent/phase2-webgpu-render` (stacked on #48).
+- Measured first: as at the end of run 28 (unit and DB 1215, UI 45, all green in CI).
+- **Cause:** the old unlock played the element before it had a source; that play promise stays pending until a source loads (HTML spec), and its `.finally(() => pause())` ran only when the first sentence's source was set, seconds after the tap, aborting the first sentence's own play.
+- **Tests first:** unit `lib/briefing/media-unlock.test.ts` (8, a spec-faithful fake media element with iOS's tap rule; includes a characterisation test that reproduces the old failure); UI `e2e/autoplay.e2e.ts` (2, an init script makes `play()` follow iOS's tap rule in headless Chromium, the "tap" lasting only the click's task). **Checked to fail for the right reason:** against the old unlock the `/spike/voice` test failed: the first sentence was not playing.
+- **Built:** `lib/briefing/media-unlock.ts` (`unlockMedia`: a short silent WAV played muted, synchronously inside the tap, paused only while the element still holds it and nobody has claimed it; `release()` before real audio). `/spike/voice` uses it in the tap and releases before each sentence; `/listen`'s cue unlock uses it too (a cue claims its element). `/spike/voice` split into `page.tsx` (server) and `voice-test.tsx`; the stand-in renderer only with `IMPARTLY_E2E_FAKE_RENDER=1` and `?renderer=stand-in`, so the worker tests still drive the real worker.
+- **Not covered:** a real iPhone (headless Chromium is not iOS Safari; the init script models its rule). Thalia's check: the first sentence plays by itself, no PLAYBACK BLOCKED line.
+- **Checks before → after (local):** unit and DB 1215 → 1223, UI 45 → 47; typecheck, lint, secret scan (0), eval self-test, build pass. **CI** on ae49478 (run 47025614270): checks green (UI 47/47), speech model tests green, summary eval skipped as designed.
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
+- PR: #49 (base `agent/phase2-webgpu-render`, #48)
+- Stop condition: none hit.
+- Next: Run C, the render speed benchmark.
 ### 2026-12-02 run 28
 - Picked: Run A of Thalia's 2026-12-02 priority list (render speed on the phone): enable the graphics-chip (WebGPU) path. Branch `agent/phase2-webgpu-render` from `main`. Numbered 28 because run 27 is the open PR #42 (`agent/cost-summaries`).
 - Measured first (local, `main` at 2f7a6f0): typecheck, lint, secret scan (0), unit and DB tests 1189/1189 (PostgreSQL 16 in `/tmp`), eval harness self-test, build, UI tests 44/44: all pass.
