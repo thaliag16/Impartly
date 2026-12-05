@@ -44,7 +44,11 @@ Read GOAL.md before starting work. It holds the finish line, the done criteria
 for each phase and the improvement loop agents follow. Log work in PROGRESS.md.
 
 ## Current phase
-Phase 2: listen. Update this line when a gate passes.
+Phase 3: converse. Update this line when a gate passes.
+
+Thalia started Phase 3 on 2026-12-05 ("Start Phase 3"). Phase 2 is **paused, not
+passed**: every agent-checkable item passes in CI; her week of daily listening and the
+iPhone render test stay open in PROGRESS.md.
 
 Thalia started Phase 2 on 2026-11-24 ("Start!"). Earlier phases are **paused,
 not passed**:
