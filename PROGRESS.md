@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-02 (run 30) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-05 (run 34) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -115,6 +115,7 @@ Your iPhone check, "Tap-to-ask plays and records cleanly on a real iPhone":
 4. If all is well, tick "Tap-to-ask plays and records cleanly on a real iPhone" in GOAL.md.
 
 ## Questions for Thalia
+- **Apply one new migration when you merge #55. New (run 34).** `supabase/migrations/20261205120000_cron_skip_idle.sql` makes the 5-minute job skip the call to Vercel when nobody is due, so most ticks cost nothing. Apply it after merging, like the others (`supabase db push`, or paste it into the SQL editor). Nothing changes if `PULL_LEAD_MINUTES` is unset; if you ever set it, also add the Vault secret `impartly_pull_lead_minutes` with the same number.
 - **Add the render benchmark to GOAL.md section 4? New (run 30).** `npm run bench:render` runs in the CI models job and fails when the calibrated real-time factor is more than 20% above `scripts/bench-render-baseline.json`. Agents do not edit GOAL.md; add a row there if you want it in the check table. The baseline comes from one runner (AMD EPYC 7763); widen the tolerance if it proves noisy.
 - **Please confirm one new model hash. New (run 28), needed before the graphics-chip path is trusted.** File `onnx/model.onnx` in `onnx-community/Kokoro-82M-v1.0-ONNX` at commit `1939ad2a8e416c0acfeecc08a694d14ef25f2231` (the commit you confirmed on 2026-11-24): **325,532,232 bytes, SHA-256 `8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb`**. Where to compare: https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model.onnx (the file page shows "SHA256" under the Git LFS details). It came from the first CI fetch (Actions run 47023055856), which matched it against the Hub's published LFS SHA-256; recorded in `scripts/model-pins.json`. Say "confirmed" or tell me if it differs.
 - **The graphics-chip path downloads about 326 MB once (the 8-bit model was 92 MB). New (run 28), FYI.** It is kept in the phone's Cache Storage after the first time, so open `/listen` on Wi-Fi once. If iOS ever clears the cache, it downloads again. If the size is a problem, the alternative is half precision (`model_fp16.onnx`, about half the size), which would need its own pin and has more WebGPU quirks; I have not tried it.
@@ -168,6 +169,14 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-05 run 34
+- Picked: audit finding 6, the cron job calling the pull route every 5 minutes when nobody is due (288 function calls a day; almost all find nothing). Branch `agent/phase2-cron-skip-idle` from `main` (independent of #52 to #54).
+- Tests first (`tests/db/scheduled-pull.test.ts`, real Postgres, +4; failed for the right reasons: the tick posted with nobody due, the functions did not exist): no request with no users or only switched-off feeds; no request when the latest delivery's pull is done, a lease is held or a retry lies ahead, and one request once the lease lapses; `pull_any_due` agrees with `pull_claim_next` at a fixed time, lead included (06:15 is due with a 60-minute lead, not with 30); the lead comes from the optional Vault secret `impartly_pull_lead_minutes` (0 to 360), else 30. The access test now also covers the two new functions (no API role may call them).
+- Changed an existing test, on purpose: "with both secrets, POSTs to the route" now adds a due user first (with nobody due, the tick no longer calls).
+- Built: migration `20261205120000_cron_skip_idle.sql`: `private.pull_any_due(now, lead)` (the claim's conditions without the lease or locks), `private.cron_pull_lead_minutes()`, and `private.cron_pull_tick()` now returns before `net.http_post` when nobody is due. README notes the optional lead secret. **Not applied to the Supabase project** (Questions).
+- Checks before → after (local): unit and DB 1237 → 1241; typecheck, lint, secret scan (0) pass. No app code changed, so no build or UI change.
+- New packages: none. Paid dependency: none. Secret: none (the optional lead time is a number, not a secret, kept in Vault beside the route URL). Table: none.
+- Next: the Phase 3 research note (no code).
 ### 2026-12-02 run 30
 - Picked: Run C, a render speed benchmark. Branch `agent/phase2-render-bench` (stacked on #49).
 - Tests first: `lib/bench/render-bench.test.ts` (12) and `bench/model-mirror.test.ts` (2).
