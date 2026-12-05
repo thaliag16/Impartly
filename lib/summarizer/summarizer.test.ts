@@ -283,7 +283,11 @@ describe("module boundary (CLAUDE.md: no model call outside the summarizer modul
       .filter((f) => /\.(?:[cm]?[jt]sx?)$/.test(f) && !f.startsWith("lib/summarizer/"));
     const offenders = files.filter((f) => {
       const text = readFileSync(f, "utf8");
-      return /chat\/completions|from\s+["'](?:openai|@anthropic-ai\/sdk|@ai-sdk\/[^"']+|ai)["']|SUMMARY_MODEL/.test(text);
+      if (/chat\/completions|from\s+["'](?:openai|@ai-sdk\/[^"']+|ai)["']|SUMMARY_MODEL/.test(text)) return true;
+      // The Claude SDK is also allowed in the spoken-answer provider (Phase 3, the
+      // "Conversation: Claude API" layer in CLAUDE.md) and nowhere else; that module's
+      // own boundary is checked in lib/answer/answer.test.ts.
+      return f !== "lib/answer/claude.ts" && /from\s+["']@anthropic-ai\/sdk["']/.test(text);
     });
     expect(offenders).toEqual([]);
   });
