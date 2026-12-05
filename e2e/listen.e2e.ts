@@ -252,8 +252,11 @@ test("nothing plays while the mic is open; the Bell cues mark the start and end"
   await page.waitForTimeout(300);
   expect((await audioState(page)).paused).toBe(true);
 
-  // When listening ends, the briefing resumes on its own and the mic is closed.
-  await expect(page.getByTestId("player-status")).toHaveText("Playing", { timeout: 15_000 });
+  // Listening ends on its own (end of speech, nobody speaking, or the 10 s cap; never a
+  // fixed timer), then the briefing resumes on its own and the mic is closed.
+  await expect(page.locator("main")).toHaveAttribute("data-ask-end", /^(done|no_speech|max)$/, { timeout: 15_000 });
+  await expect(page.getByTestId("player-status")).toHaveText(/Got your question|I did not hear a question/);
+  await expect.poll(async () => (await audioState(page)).paused).toBe(false);
   const result = await probe(page);
   expect(result.micCloses).toBe(1);
   expect(result.micLive).toBe(0);
@@ -277,4 +280,32 @@ test("nothing plays while the mic is open; the Bell cues mark the start and end"
     createHash("sha256").update(new Uint8Array(await buildCue("bell", starting).arrayBuffer())).digest("hex");
   expect(await hash(starts[0].src)).toBe(await expected(true));
   expect(await hash(ends[0].src)).toBe(await expected(false));
+});
+
+test("Ask stops listening about 0.6 s after the question ends, then resumes the briefing", async ({ page }) => {
+  // A scripted mic: 1.2 s of a voice-like tone, then silence (Chrome's fake device never goes quiet).
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 220;
+      gain.gain.value = 0.3;
+      gain.gain.setValueAtTime(0, ctx.currentTime + 1.2);
+      const out = ctx.createMediaStreamDestination();
+      osc.connect(gain).connect(out);
+      osc.start();
+      return out.stream;
+    };
+  });
+  await open(page);
+  await play(page);
+  const asked = Date.now();
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.getByTestId("player-status")).toContainText("Listening");
+  await expect(page.locator("main")).toHaveAttribute("data-ask-end", "done", { timeout: 8_000 });
+  // Cue, 1.2 s of speech and 0.6 s of quiet: well under the 5 s no-speech and 10 s caps.
+  expect(Date.now() - asked).toBeLessThan(5_000);
+  await expect(page.getByTestId("player-status")).toHaveText(/Got your question/);
+  await expect.poll(async () => (await audioState(page)).paused).toBe(false);
 });

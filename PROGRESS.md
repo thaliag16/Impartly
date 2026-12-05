@@ -4,16 +4,17 @@ Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:sec
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
 ### Phase 3 tracking (started 2026-12-05 on Thalia's "Start Phase 3")
-- [ ] Tap to interrupt, ask, hear an answer, resume at the same sentence (pieces: answer route, run 38, PR open; end of speech and on-device transcription; speaking the streamed answer and resuming)
+- [ ] Tap to interrupt, ask, hear an answer, resume at the same sentence (pieces: answer route, run 38, PR open; end of speech, run 39, PR open; on-device transcription; speaking the streamed answer and resuming)
 - [ ] Median time from end of question to first answer audio < 5 s over 20 test questions (a latency harness with the 20 questions, then a real measurement)
 - [ ] Answers cite sources; web searches per answer never exceed `MAX_SEARCHES_PER_ANSWER` (server side done in run 38: web search is the only tool, capped by its own `max_uses`, and a result over the cap is refused; the player has yet to say the sources)
 
 ### Phase 3 plan, in order (one item per pass)
 1. Run 38: `/api/answer`, the answer provider and its prompt (done, PR open).
-2. Run 39: on `/listen`, Ask records the question, stops after about 0.6 s of silence and transcribes it on the phone with Moonshine (no audio leaves the phone).
-3. Run 40: send the question, stream the answer, speak its first sentence as soon as it arrives (loading screen "Looking that up" meanwhile), say the sources, resume at the same sentence.
-4. Run 41: the 20 test questions and a latency harness (end of question to first answer audio), with timings logged; the real-model run spends money, so it waits for Thalia's go and a budget.
-5. Then: a daily cap on answers per user (cost guard), if the cost questions below call for one.
+2. Run 39: on `/listen`, Ask records the question and stops after about 0.6 s of silence (done, PR open; split from transcription because Moonshine needs its own pinned-model browser worker).
+3. Run 40: a Moonshine worker transcribes the recorded question on the phone (no audio leaves the phone), pinned and verified like the Kokoro worker.
+4. Run 41: send the question, stream the answer, speak its first sentence as soon as it arrives (loading screen "Looking that up" meanwhile), say the sources, resume at the same sentence.
+5. Run 42: the 20 test questions and a latency harness (end of question to first answer audio), with timings logged; the real-model run spends money, so it waits for Thalia's go and a budget.
+6. Then: a daily cap on answers per user (cost guard), if the cost questions below call for one.
 
 ### Phase 2 tracking
 Agent-checkable (GOAL.md Phase 2)
@@ -182,6 +183,13 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-05 run 39
+- Picked: recording the spoken question, the second piece of "tap to ask". Thalia kept the provisional answer settings (Haiku 5.5, 2 searches, no filler) on 2026-12-05. Branch `agent/phase3-ask-transcribe` (stacked on #59). Split: transcription moves to run 40, because Moonshine has so far run only in the Node model tests and needs its own pinned-model browser worker.
+- Tests first (failed: modules missing): `lib/speech/end-of-speech.test.ts`: stops about 0.6 s after the speaker goes quiet; keeps listening through a shorter pause; gives up after 5 s with no speech; a click is not speech; stops a long question at 10 s; works at any frame size and sample rate. `lib/speech/question-recorder.test.ts`: records until quiet and returns the clip with nothing after the stop; no speech still lets go of the mic; cancelling stops at once.
+- Built: `lib/speech/end-of-speech.ts` (energy against a noise floor that follows the room, a peak-to-level check that rejects clicks, 120 ms of voice to start) and `lib/speech/question-recorder.ts` (the mic through a silent Web Audio processor; the AudioContext is made inside the tap, as iOS requires). Ask on `/listen` now listens until the question ends instead of a fixed 4 s, then plays the end Bell and resumes. The clip stays in memory and is dropped; the status says so. Mic opened with echo cancellation and noise suppression.
+- UI tests: the mic-rule test now waits for listening to end on its own (Chrome's fake mic never goes quiet, so there it ends at the 10 s cap) and checks the new note and the resume (changed on purpose: it expected "Playing" right after a fixed 4 s). New: "Ask stops listening about 0.6 s after the question ends", with a scripted mic (1.2 s tone, then silence): ends as `done` in under 5 s and resumes. This UI test was written after the code (the unit tests came first).
+- Checks before → after (local): unit 1046 → 1056 (DB tests skipped locally, untouched); typecheck, lint, secret scan (0), build pass; UI tests (listen, render log, worker, autoplay, listening settings, spike, auth) 33/33.
+- New packages: none. Paid dependency: none. Secret: none. Table: none. Nothing recorded is stored or sent.
 ### 2026-12-05 run 38
 - Phase 3 started on Thalia's "Start Phase 3" (2026-12-05). `CLAUDE.md` "Current phase" now says Phase 3; Phase 2 is paused, not passed (her listening week and iPhone test stay open). Branch `agent/phase3-answer-route` (stacked on #58).
 - Picked: the answer route, the first piece of "tap to ask, hear an answer" and the server half of "answers cite sources; searches never exceed the cap".

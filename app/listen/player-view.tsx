@@ -43,12 +43,12 @@ import {
 import type { BriefingScript } from "../../lib/briefing/script";
 import { VOICE_LABELS } from "../../lib/briefing/settings";
 import { createWorkerRenderer } from "../../lib/briefing/worker-renderer";
+import { micAudio, recordQuestion, type RecordReason } from "../../lib/speech/question-recorder";
 import type { LoadingStage } from "../../lib/ui/loading";
 import { LoadingScreen } from "../ui/loading-screen";
 import type { BriefingVoice } from "../../lib/speech/pins";
 import { buildCue } from "../spike/tone";
 
-const LISTEN_SECONDS = 4;
 const BARS = 40;
 const CLIP_CACHE = "impartly-briefing-audio-v1";
 
@@ -114,7 +114,11 @@ export function PlayerView({
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [levels, setLevels] = useState<number[]>([]);
   const [state, setState] = useState<PlayerState | null>(null);
-  const [listening, setListening] = useState<number | null>(null);
+  const [listening, setListening] = useState(false);
+  // Why the last question recording stopped (lib/speech/question-recorder.ts); for tests.
+  const [askEnd, setAskEnd] = useState<RecordReason | null>(null);
+  const askAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => askAbort.current?.abort(), []);
   const [note, setNote] = useState<string | null>(null);
   const [budget, setBudget] = useState<BudgetState>("pending");
   // What the loading screen shows; null once the audio is ready or failed.
@@ -315,34 +319,43 @@ export function PlayerView({
     const player = playerRef.current;
     if (!player || asking.current) return;
     asking.current = true;
-    setListening(LISTEN_SECONDS);
+    // Made inside the tap: iOS only lets an AudioContext start from a user gesture.
+    const context = new AudioContext();
+    setListening(true);
     setNote(null);
+    setAskEnd(null);
     player.micOpened();
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch {
+      void context.close().catch(() => undefined);
       setNote("The microphone is not available. Check the browser's permission for this site.");
-      setListening(null);
+      setListening(false);
       asking.current = false;
       await player.micClosed();
       return;
     }
     await playCue(startCueRef.current);
-    for (let left = LISTEN_SECONDS; left > 0; left--) {
-      setListening(left);
-      await new Promise((resolve) => window.setTimeout(resolve, 1000));
-    }
-    stream.getTracks().forEach((track) => track.stop());
-    setListening(null);
+    // Listens until the question ends (about 0.6 s of quiet), nobody speaks for 5 s, or
+    // 10 s pass. The clip stays in memory; transcribing it on the phone comes next (run 40).
+    const abort = new AbortController();
+    askAbort.current = abort;
+    const recorded = await recordQuestion(micAudio(stream, context), { signal: abort.signal });
+    askAbort.current = null;
+    setAskEnd(recorded.reason);
+    setListening(false);
+    if (recorded.reason === "cancelled") return;
     await playCue(endCueRef.current);
     asking.current = false;
     const result = await player.micClosed();
     if (result === "failed") setNote("The browser blocked playback. Tap Play again.");
+    else if (recorded.reason === "no_speech") setNote("I did not hear a question. Tap Ask to try again.");
+    else setNote("Got your question. Answers come in a later update; nothing was kept.");
   }, [playCue]);
 
   const ready = phase.kind === "ready" && timeline !== null && state !== null;
-  const isListening = listening !== null;
+  const isListening = listening;
   const sentence = ready ? state.sentence : 0;
   const section = ready ? state.section : null;
   const title = section === null || !timeline ? BRIEFING_TITLE : timeline.sections[section].title;
@@ -360,7 +373,7 @@ export function PlayerView({
   const controlsOff = !ready || isListening;
 
   return (
-    <main className="px-page px-player" data-render-budget={budget} aria-busy={loading ? true : undefined}>
+    <main className="px-page px-player" data-render-budget={budget} data-ask-end={askEnd ?? undefined} aria-busy={loading ? true : undefined}>
       {loading ? <LoadingScreen stage={loading} /> : null}
       <header className="px-header">
         <Link href="/" className="px-btn px-btn-quiet px-square" aria-label="Back to home">
@@ -479,7 +492,7 @@ export function PlayerView({
           : phase.kind === "error"
             ? ""
             : isListening
-              ? `Listening: ${listening} s. Answers come in a later update; nothing is recorded.`
+              ? "Listening. Ask your question; I stop when you do."
               : (note ?? (playing ? "Playing" : state?.status === "ended" ? "Finished" : "Paused"))}
       </p>
       {phase.kind === "error" ? (
