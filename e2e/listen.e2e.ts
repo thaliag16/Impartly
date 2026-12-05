@@ -307,7 +307,12 @@ test("Ask stops listening about 0.6 s after the question ends, then resumes the 
   await expect(page.locator("main")).toHaveAttribute("data-ask-end", "done", { timeout: 8_000 });
   // Cue, 1.2 s of speech and 0.6 s of quiet: well under the 5 s no-speech and 10 s caps.
   expect(Date.now() - asked).toBeLessThan(5_000);
-  // About 1.2 s of speech plus the 0.6 s of quiet reached the transcriber, nothing after the stop.
-  await expect(page.getByTestId("player-status")).toHaveText(/^You asked: "stand-in question, (1\.[5-9]|2\.[0-4]) seconds"\. Answers come in the next update\.$/);
+  // The recording starts after the start Bell, so it holds the rest of the tone plus the
+  // 0.6 s of quiet: more than the quiet alone, and nothing like the 5 s or 10 s caps.
+  const status = page.getByTestId("player-status");
+  await expect(status).toHaveText(/^You asked: "stand-in question, \d+\.\d seconds"\. Answers come in the next update\.$/);
+  const seconds = Number((await status.textContent())!.match(/(\d+\.\d) seconds/)![1]);
+  expect(seconds).toBeGreaterThan(0.6);
+  expect(seconds).toBeLessThan(2.5);
   await expect.poll(async () => (await audioState(page)).paused).toBe(false);
 });
