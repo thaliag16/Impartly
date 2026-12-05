@@ -7,6 +7,7 @@ import {
   clipKey,
   memoryClipStore,
   prepareClips,
+  RENDER_LOOKAHEAD,
   pruneClips,
   renderAhead,
   scriptClipKeys,
@@ -134,7 +135,8 @@ describe("renderAhead", () => {
     await expect(
       renderAhead(script, { voice: "af_heart", speed: 1, store, render: stopAfterTwo, subtle, signal: controller.signal }),
     ).rejects.toThrow(/aborted/i);
-    expect(calls).toHaveLength(2);
+    // Renders run ahead of the store (run 32), so up to RENDER_LOOKAHEAD were asked for; none after the abort.
+    expect(calls.length).toBeLessThanOrEqual(RENDER_LOOKAHEAD);
     expect(await store.get(await clipKey(subtle, script.sentences[1].text, "af_heart", 1))).toBeDefined();
   });
 
@@ -305,5 +307,85 @@ describe("prepareClips: each clip hashed once and read once (run 31)", () => {
     await prepareClips(script, { voice: "af_heart", speed: 1, store, render: createFakeRenderer().render, subtle });
     await pruneClips(store, new Set());
     expect(opens).toBe(1);
+  });
+});
+
+describe("prepareClips keeps the renderer fed (run 32)", () => {
+  /** A renderer whose renders finish only when the test says so. */
+  function heldRenderer() {
+    const calls: { text: string; finish: () => void; fail: (e: Error) => void; signal?: AbortSignal }[] = [];
+    const render: RenderSentence = (text, _voice, speed, signal) =>
+      new Promise((resolve, reject) => {
+        const clip = { sampleRate: 24_000, samples: new Float32Array(Math.round((text.length * 2400) / speed)) };
+        const call = { text, signal, finish: () => resolve({ clip, seconds: 0.5 }), fail: reject };
+        signal?.addEventListener("abort", () => reject(new DOMException("cancelled", "AbortError")), { once: true });
+        calls.push(call);
+      });
+    return { render, calls };
+  }
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("asks for the next sentence before the last one is stored, keeping at most RENDER_LOOKAHEAD in flight", async () => {
+    expect(RENDER_LOOKAHEAD).toBeGreaterThanOrEqual(2);
+    const held = heldRenderer();
+    let releasePut: () => void = () => undefined;
+    const puts: string[] = [];
+    const inner = memoryClipStore();
+    const store = {
+      ...inner,
+      put: async (key: string, clip: AudioClip) => {
+        puts.push(key);
+        if (puts.length === 1) await new Promise<void>((resolve) => (releasePut = resolve)); // the first write is slow
+        return inner.put(key, clip);
+      },
+    };
+    const run = prepareClips(script, { voice: "af_heart", speed: 1, store, render: held.render, subtle });
+    await tick();
+    const n = script.sentences.length;
+    expect(held.calls.length).toBe(Math.min(RENDER_LOOKAHEAD, n));
+    held.calls[0].finish();
+    await tick();
+    // The first clip is still being written, and the renderer already has the next ones.
+    expect(puts).toHaveLength(1);
+    expect(held.calls.length).toBe(Math.min(RENDER_LOOKAHEAD, n));
+    expect(held.calls.slice(1).some((c) => !c.signal?.aborted)).toBe(n > 1);
+    releasePut();
+    for (let i = 1; i < n; i++) {
+      await tick();
+      held.calls[i].finish();
+      expect(held.calls.filter((c, j) => j > i).length).toBeLessThanOrEqual(RENDER_LOOKAHEAD);
+    }
+    const prepared = await run;
+    expect(held.calls.map((c) => c.text)).toEqual(script.sentences.map((s) => s.text));
+    prepared.clips.forEach((clip, i) => expect(clip.samples.length).toBe(script.sentences[i].text.length * 2400));
+    expect(prepared.report.rendered).toBe(n);
+    expect(prepared.report.renderSeconds).toBeCloseTo(0.5 * n);
+  });
+
+  it("an abort cancels every render in flight", async () => {
+    const held = heldRenderer();
+    const controller = new AbortController();
+    const run = prepareClips(script, {
+      voice: "af_heart",
+      speed: 1,
+      store: memoryClipStore(),
+      render: held.render,
+      subtle,
+      signal: controller.signal,
+    });
+    await tick();
+    expect(held.calls.length).toBeGreaterThan(1);
+    controller.abort();
+    await expect(run).rejects.toThrow();
+    expect(held.calls.every((c) => c.signal?.aborted)).toBe(true);
+  });
+
+  it("a failed render stops the run and cancels the renders queued after it", async () => {
+    const held = heldRenderer();
+    const run = prepareClips(script, { voice: "af_heart", speed: 1, store: memoryClipStore(), render: held.render, subtle });
+    await tick();
+    held.calls[0].fail(new Error("render broke"));
+    await expect(run).rejects.toThrow("render broke");
+    expect(held.calls.slice(1).every((c) => c.signal?.aborted)).toBe(true);
   });
 });

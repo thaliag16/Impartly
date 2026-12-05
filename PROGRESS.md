@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-05 (run 31) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-05 (run 32) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -168,6 +168,15 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-05 run 32
+- Picked: audit finding 2, the render worker idling between sentences. Branch `agent/phase2-render-pipeline` (stacked on #52).
+- Tests first (`render-ahead.test.ts`, +3; 2 failed for the right reason, `RENDER_LOOKAHEAD` missing and renders sent one at a time): the renderer has the next sentences while the first clip is still being written, never more than `RENDER_LOOKAHEAD` in flight, output order unchanged; an abort cancels every render in flight; a failed render stops the run and cancels the renders queued after it.
+- Built: `prepareClips` hands the renderer up to 3 sentences ahead of the store (`RENDER_LOOKAHEAD`), so the worker starts the next sentence as soon as it finishes one instead of waiting while the page hashes, writes the clip and asks again. The worker is unchanged: it still renders one at a time, in order, and drops cancelled ones. On a stop, clips that already finished are still stored.
+- Changed an existing test, on purpose: "stops when aborted, keeping the clips already rendered" asserted exactly 2 render calls (the old one-at-a-time order); it now asserts at most `RENDER_LOOKAHEAD` and no render after the abort, and still checks the finished clip was kept.
+- Render cost log: `render_seconds` stays the worker's own model time, so the logged real-time factor is unchanged by this; the gain is the wall-clock wait before Play (the gaps between sentences). Not measurable in CI (`bench:render` times `/spike/voice`'s loop); compare the time `/listen` takes to show Play on the iPhone.
+- Checks before → after (local): unit and DB 1240 → 1243; typecheck, lint, build pass; listen, render log, worker, autoplay and listening-settings UI tests 20/20.
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
+- Next: run 33, store clips as 16-bit.
 ### 2026-12-05 run 31
 - Picked: efficiency audit (Thalia, 2026-12-05: "audit the code to make it run as efficiently as possible"; she chose efficiency runs in Phase 2 plus a Phase 3 research note, no Phase 3 code). Audit findings, in the order they are being fixed: (1) `/listen` hashed every sentence three times and read every clip from Cache Storage twice before Play (renderAhead, then scriptClipKeys, then loadClips); (2) the worker idles between sentences because renderAhead waits on hashing and the store write before asking for the next render; (3) clips are stored as float32 although the WAV is 16-bit; (4) Cache Storage was opened on every clip; (5) the WAV encoder writes sample by sample, and exists twice; (6) the cron job calls the pull route every 5 minutes even when nobody is due (288 calls a day). Branch `agent/phase2-clip-io` from `main`.
 - Measured first (local, macOS, `main` at cc2acb4): typecheck, lint, secret scan (0), unit and DB 1237/1237 (PostgreSQL 16 local), build pass; UI 46/47: `settings.e2e.ts` "works from the keyboard alone" fails on macOS on `main` too (ArrowDown on a native select opens the macOS popup instead of changing it); it passes in CI on Linux. Not touched.
