@@ -24,6 +24,8 @@ export function maxNewTokens(seconds: number): number {
 
 export type MoonshineOptions = {
   device?: "cpu" | "wasm" | "webgpu";
+  /** Download progress of the model files, 0 to 100. */
+  onPercent?: (percent: number) => void;
 };
 
 export async function loadMoonshine(options: MoonshineOptions = {}): Promise<SpeechToText> {
@@ -31,11 +33,14 @@ export async function loadMoonshine(options: MoonshineOptions = {}): Promise<Spe
   const load = pipeline as unknown as (
     task: "automatic-speech-recognition",
     model: string,
-    options: { dtype: Record<string, string>; device: string },
+    options: { dtype: Record<string, string>; device: string; progress_callback?: (info: { status: string; file?: string; progress?: number }) => void },
   ) => Promise<AutomaticSpeechRecognitionPipelineType>;
   const transcriber = await load("automatic-speech-recognition", MOONSHINE_MODEL_ID, {
     dtype: { ...MOONSHINE_DTYPE },
     device: options.device ?? "cpu",
+    progress_callback: (info) => {
+      if (info.status === "progress" && info.file?.endsWith(".onnx") && typeof info.progress === "number") options.onPercent?.(info.progress);
+    },
   });
 
   return {

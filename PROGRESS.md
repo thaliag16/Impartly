@@ -4,14 +4,14 @@ Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:sec
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
 ### Phase 3 tracking (started 2026-12-05 on Thalia's "Start Phase 3")
-- [ ] Tap to interrupt, ask, hear an answer, resume at the same sentence (pieces: answer route, run 38, PR open; end of speech, run 39, PR open; on-device transcription; speaking the streamed answer and resuming)
+- [ ] Tap to interrupt, ask, hear an answer, resume at the same sentence (pieces: answer route, run 38, PR open; end of speech, run 39, PR open; on-device transcription, run 40, PR open; speaking the streamed answer and resuming)
 - [ ] Median time from end of question to first answer audio < 5 s over 20 test questions (a latency harness with the 20 questions, then a real measurement)
 - [ ] Answers cite sources; web searches per answer never exceed `MAX_SEARCHES_PER_ANSWER` (server side done in run 38: web search is the only tool, capped by its own `max_uses`, and a result over the cap is refused; the player has yet to say the sources)
 
 ### Phase 3 plan, in order (one item per pass)
 1. Run 38: `/api/answer`, the answer provider and its prompt (done, PR open).
 2. Run 39: on `/listen`, Ask records the question and stops after about 0.6 s of silence (done, PR open; split from transcription because Moonshine needs its own pinned-model browser worker).
-3. Run 40: a Moonshine worker transcribes the recorded question on the phone (no audio leaves the phone), pinned and verified like the Kokoro worker.
+3. Run 40: a Moonshine worker transcribes the recorded question on the phone (no audio leaves the phone), pinned and verified like the Kokoro worker (done, PR open).
 4. Run 41: send the question, stream the answer, speak its first sentence as soon as it arrives (loading screen "Looking that up" meanwhile), say the sources, resume at the same sentence.
 5. Run 42: the 20 test questions and a latency harness (end of question to first answer audio), with timings logged; the real-model run spends money, so it waits for Thalia's go and a budget.
 6. Then: a daily cap on answers per user (cost guard), if the cost questions below call for one.
@@ -183,6 +183,14 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-05 run 40
+- Picked: transcribing the spoken question on the phone, the third piece of "tap to ask". Branch `agent/phase3-transcribe` (stacked on #60).
+- Tests first (failed: modules missing), `lib/speech/stt.test.ts`: the browser may load exactly the Moonshine files in `scripts/model-pins.json`, each with its SHA-256; the worker loads the runtime then the model once, reports progress, transcribes (loading first if needed) and answers with the request's id, reports each failure with its stage (runtime, model, transcribe) and can load again after a failed load; the page's client transfers the samples (no copy), starts one worker and loads once across questions, rejects with the failing stage, and stops the worker on dispose; the stand-in transcriber (UI tests only) reports the clip's length.
+- Built: `lib/speech/stt.worker.ts` (Moonshine base in a worker, WASM, 1 thread; the app's own verified ONNX Runtime files; every model file pinned and SHA-256 checked, nothing else can load), `stt-worker-core.ts`, `stt-protocol.ts`, `worker-transcriber.ts`, `MOONSHINE_PINNED_FILES` in `lib/speech/pins.ts`, and download progress in `loadMoonshine`. On `/listen`, Ask starts loading the model while the question is spoken; after the end Bell the loading screen says "Catching that" while it transcribes, then the briefing resumes and the status shows "You asked: ...". The audio never leaves the phone and is dropped after transcription. The UI tests use a stand-in transcriber, like the stand-in renderer.
+- UI tests changed on purpose: the two Ask tests now expect the transcript note (the end-of-speech test checks that about 1.8 s of audio reached the transcriber, nothing after the stop).
+- **Local check results are incomplete: this Mac's Chrome audio stopped running mid-run** (the briefing's media clock stays at 0.04 s and the mic processor never runs). The run-39 code, which passed these tests earlier today, now fails them the same way, so it is the machine, not this change. Unit tests also time out at random under the load (a different file each run: `load.test.ts`, `picker.test.ts`, `summary-eval-gate.test.ts`; each passes on its own). CI (Linux) is the check for the two Ask UI tests on this PR.
+- Checks (local): new tests 16/16; typecheck, lint, secret scan (0), build pass; unit 1063 passed, 3 timed out (unrelated, see above); listen UI tests 7/9, the 2 Ask tests blocked by the audio problem above.
+- New packages: none (Moonshine and Transformers.js were already in THIRD_PARTY_NOTICES.md). Paid dependency: none. Secret: none. Table: none. First Ask downloads the Moonshine files once (the full-precision encoder plus the 4-bit decoder; size not measured here; kept in Cache Storage).
 ### 2026-12-05 run 39
 - Picked: recording the spoken question, the second piece of "tap to ask". Thalia kept the provisional answer settings (Haiku 5.5, 2 searches, no filler) on 2026-12-05. Branch `agent/phase3-ask-transcribe` (stacked on #59). Split: transcription moves to run 40, because Moonshine has so far run only in the Node model tests and needs its own pinned-model browser worker.
 - Tests first (failed: modules missing): `lib/speech/end-of-speech.test.ts`: stops about 0.6 s after the speaker goes quiet; keeps listening through a shorter pause; gives up after 5 s with no speech; a click is not speech; stops a long question at 10 s; works at any frame size and sample rate. `lib/speech/question-recorder.test.ts`: records until quiet and returns the clip with nothing after the stop; no speech still lets go of the mic; cancelling stops at once.
