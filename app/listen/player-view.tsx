@@ -32,7 +32,7 @@ import { unlockMedia, type MediaUnlock } from "../../lib/briefing/media-unlock";
 import { BRIEFING_TITLE, createPlayer, type Player, type PlayerState } from "../../lib/briefing/player";
 import { buildQueue, waveformLevels, type Timeline } from "../../lib/briefing/queue";
 import { deviceClassHint, renderLogInput, shouldLogRender, type LoggedRenderPath, type RenderLogOutcome } from "../../lib/briefing/render-log";
-import { chooseRenderPath, fallbackPaths, prepareRenderer, renderPathOptions, warmUpCheck, type GpuLike } from "../../lib/briefing/render-path";
+import { chooseRenderPath, fallbackPaths, lazyRender, prepareRenderer, renderPathOptions, warmUpCheck, type GpuLike } from "../../lib/briefing/render-path";
 import {
   cacheApiClipStore,
   memoryClipStore,
@@ -130,36 +130,39 @@ export function PlayerView({
 
     (async () => {
       let render: RenderSentence;
-      let renderPath: LoggedRenderPath;
+      // "stand-in" or the path that loaded; read only when something was rendered.
+      let renderPath: LoggedRenderPath = "stand-in";
       if (fakeRenderer) {
         render = createFakeRenderer({ delayMs: fakeDelayMs() }).render;
-        renderPath = "stand-in";
       } else {
         // The graphics chip when there is one, else 8-bit WASM with 4 threads (1 when not
         // cross-origin isolated); a path that fails is disposed and the next one tried
-        // (lib/briefing/render-path.ts). The model loads before the first sentence.
-        const isolated = self.crossOriginIsolated === true;
-        const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
-        const first = await chooseRenderPath({ gpu, crossOriginIsolated: isolated });
-        const ready = await prepareRenderer({
-          paths: fallbackPaths(first, isolated),
-          create: (path) => {
-            const renderer = createWorkerRenderer({
-              ...renderPathOptions(path),
-              onEvent: (event) => {
-                if (event.type === "progress" && event.stage === "model" && !abort.signal.aborted) {
-                  setLoading({ kind: "model", percent: event.percent });
-                }
-              },
-            });
-            disposeRenderer = () => renderer.dispose();
-            return renderer;
-          },
-          check: (renderer, path) => (path === "webgpu" ? warmUpCheck(renderer.render, abort.signal) : Promise.resolve()),
-          signal: abort.signal,
-        });
-        render = ready.renderer.render;
-        renderPath = ready.path;
+        // (lib/briefing/render-path.ts). The model loads on the first sentence that is not
+        // cached, so a reload with every clip cached downloads and starts no model.
+        render = lazyRender(async () => {
+          const isolated = self.crossOriginIsolated === true;
+          const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
+          const first = await chooseRenderPath({ gpu, crossOriginIsolated: isolated });
+          const ready = await prepareRenderer({
+            paths: fallbackPaths(first, isolated),
+            create: (path) => {
+              const renderer = createWorkerRenderer({
+                ...renderPathOptions(path),
+                onEvent: (event) => {
+                  if (event.type === "progress" && event.stage === "model" && !abort.signal.aborted) {
+                    setLoading({ kind: "model", percent: event.percent });
+                  }
+                },
+              });
+              disposeRenderer = () => renderer.dispose();
+              return renderer;
+            },
+            check: (renderer, path) => (path === "webgpu" ? warmUpCheck(renderer.render, abort.signal) : Promise.resolve()),
+            signal: abort.signal,
+          });
+          renderPath = ready.path;
+          return ready.renderer.render;
+        }).render;
       }
       const store = typeof caches !== "undefined" ? cacheApiClipStore(caches, CLIP_CACHE) : memoryClipStore();
       const subtle = crypto.subtle;
