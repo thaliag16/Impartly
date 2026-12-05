@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-05 (run 32) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-05 (run 33) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -168,6 +168,15 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-05 run 33
+- Picked: audit findings 3 and 5, float32 clip storage and the WAV encoder. Branch `agent/phase2-int16-clips` (stacked on #53).
+- Tests first (failed for the right reasons: float32 bodies, no format header, `kokoro-v1` keys, 96,000 bytes per second): a stored clip has header `x-sample-format: s16` and half the bytes of float32, and the WAV written from it is byte for byte the WAV written from the original (clipping and NaN included); clips stored as float32 before still read; clip keys are `kokoro-v2`; a minute of clips is 2.88 MB. A reference test pins the bulk encoder to the old per-sample writer's exact bytes (it passes before and after, as intended).
+- Built: `lib/speech/wav.ts` is the one WAV encoder (`toPcm16`, `floatToPcm16`, `pcm16ToFloat`, `writeWav`), filled in bulk through one Int16Array (byte-swapped only on a big-endian machine). The queue's `encodeWav` and the spike's now share it. `cacheApiClipStore` stores the same 16-bit values the WAV holds, so nothing audible changes; `CLIP_VERSION` is `kokoro-v2`, so old float32 clips are never asked for and the next prune removes them (one full re-render on the first visit after this ships). The storage budget counts 2 bytes a sample: 150 MB now holds about 52 minutes of audio, not 26.
+- Changed existing tests, on purpose: the Cache Storage round trip now checks the played bytes are identical instead of exact float equality; "can report every flag at once" uses a 4,000 s briefing because 2,000 s (96 MB) no longer goes over the 150 MB limit; budget arithmetic updated from 4 to 2 bytes a sample.
+- Run 32 fix (pushed to #53 before this branch): its tests waited one timer tick for the renderer, and crypto.subtle can take longer under a loaded test run (seen once locally); they now wait for the condition.
+- Checks before → after (local): unit and DB 1243 → 1245; typecheck, lint, secret scan (0), build pass; audio UI tests (listen, render log, worker, autoplay, listening settings, spike) 25/25.
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
+- Next: run 34, the cron tick skips the call when nobody is due.
 ### 2026-12-05 run 32
 - Picked: audit finding 2, the render worker idling between sentences. Branch `agent/phase2-render-pipeline` (stacked on #52).
 - Tests first (`render-ahead.test.ts`, +3; 2 failed for the right reason, `RENDER_LOOKAHEAD` missing and renders sent one at a time): the renderer has the next sentences while the first clip is still being written, never more than `RENDER_LOOKAHEAD` in flight, output order unchanged; an abort cancels every render in flight; a failed render stops the run and cancels the renders queued after it.

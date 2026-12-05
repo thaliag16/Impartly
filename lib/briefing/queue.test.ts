@@ -176,3 +176,48 @@ describe("waveformLevels", () => {
     expect(waveformLevels(q, 8)[0]).toBeGreaterThan(0);
   });
 });
+
+describe("encodeWav writes in bulk, byte for byte as before (run 33)", () => {
+  /** The pre-run-33 encoder, one sample at a time through a DataView: the reference. */
+  function referenceWav(clips: { samples: Float32Array }[], offsets: number[], frames: number, rate: number) {
+    const bytes = new Uint8Array(44 + frames * 2);
+    const view = new DataView(bytes.buffer);
+    const text = (o: number, v: string) => [...v].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+    text(0, "RIFF");
+    view.setUint32(4, 36 + frames * 2, true);
+    text(8, "WAVE");
+    text(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    text(36, "data");
+    view.setUint32(40, frames * 2, true);
+    clips.forEach((clip, i) => {
+      let at = 44 + offsets[i] * 2;
+      for (const sample of clip.samples) {
+        const s = Math.max(-1, Math.min(1, Number.isFinite(sample) ? sample : 0));
+        view.setInt16(at, Math.round(s * 32767), true);
+        at += 2;
+      }
+    });
+    return bytes;
+  }
+
+  it("matches the reference for gaps, clipping, NaN and odd offsets", () => {
+    let seed = 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2.4 - 1.2;
+    const a = Float32Array.from({ length: 1001 }, random);
+    const b = Float32Array.from([Number.NaN, Infinity, -Infinity, 1, -1, 0.5, -0.5, 0]);
+    const clips = [
+      { sampleRate: RATE, samples: a },
+      { sampleRate: RATE, samples: b },
+    ];
+    const offsets = [3, 1201];
+    const frames = 1201 + b.length + 5;
+    expect(encodeWav(clips, offsets, frames, RATE)).toEqual(referenceWav(clips, offsets, frames, RATE));
+  });
+});
