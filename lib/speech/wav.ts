@@ -1,34 +1,69 @@
-// 16-bit mono PCM WAV from one or more float sample buffers (moved from the voice spike
-// so the page and the speech-test route share it).
-export function encodeWav(parts: Float32Array[], sampleRate: number): ArrayBuffer {
-  const length = parts.reduce((sum, part) => sum + part.length, 0);
-  const buffer = new ArrayBuffer(44 + length * 2);
-  const view = new DataView(buffer);
-  const writeText = (offset: number, text: string) => {
-    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+// 16-bit mono PCM WAV from float samples: the one encoder the app uses (the briefing queue,
+// the voice spike, the speech-test route, the audio unlock and the voice preview).
+
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+/** One float sample as the 16-bit value written to a WAV file: clipped, NaN as silence. */
+export function toPcm16(sample: number): number {
+  const s = Math.max(-1, Math.min(1, Number.isFinite(sample) ? sample : 0));
+  return Math.round(s * 32767);
+}
+
+/** Float samples to 16-bit PCM values, written into `out` at `offset` (a new array by default). */
+export function floatToPcm16(samples: Float32Array): Int16Array<ArrayBuffer>;
+export function floatToPcm16<T extends ArrayBufferLike>(samples: Float32Array, out: Int16Array<T>, offset?: number): Int16Array<T>;
+export function floatToPcm16(samples: Float32Array, out: Int16Array = new Int16Array(samples.length), offset = 0): Int16Array {
+  for (let i = 0; i < samples.length; i++) out[offset + i] = toPcm16(samples[i]);
+  return out;
+}
+
+/** 16-bit PCM values back to floats; floatToPcm16 of the result gives the same values. */
+export function pcm16ToFloat(pcm: Int16Array): Float32Array {
+  const out = new Float32Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32767;
+  return out;
+}
+
+/**
+ * A 16-bit mono PCM WAV file of `frames` frames, silent except where `place` writes.
+ * `place` gets the samples as one Int16Array (little-endian, as WAV stores them) and fills it
+ * in bulk; on the rare big-endian machine it is byte-swapped afterwards.
+ */
+export function writeWav(frames: number, sampleRate: number, place: (samples: Int16Array<ArrayBuffer>) => void): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(44 + frames * 2);
+  const view = new DataView(bytes.buffer);
+  const text = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
   };
-  writeText(0, "RIFF");
-  view.setUint32(4, 36 + length * 2, true);
-  writeText(8, "WAVE");
-  writeText(12, "fmt ");
+  text(0, "RIFF");
+  view.setUint32(4, 36 + frames * 2, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * 2, true);
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
-  writeText(36, "data");
-  view.setUint32(40, length * 2, true);
-  let offset = 44;
-  for (const part of parts) {
-    for (let i = 0; i < part.length; i++) {
-      const clipped = Math.max(-1, Math.min(1, part[i]));
-      view.setInt16(offset, Math.round(clipped * 32767), true);
-      offset += 2;
+  text(36, "data");
+  view.setUint32(40, frames * 2, true);
+  const samples = new Int16Array(bytes.buffer, 44, frames);
+  place(samples);
+  if (!LITTLE_ENDIAN) for (let i = 0; i < frames; i++) view.setInt16(44 + i * 2, samples[i], true);
+  return bytes;
+}
+
+/** The parts played back to back, as one WAV file. */
+export function encodeWav(parts: Float32Array[], sampleRate: number): ArrayBuffer {
+  const length = parts.reduce((sum, part) => sum + part.length, 0);
+  return writeWav(length, sampleRate, (samples) => {
+    let offset = 0;
+    for (const part of parts) {
+      floatToPcm16(part, samples, offset);
+      offset += part.length;
     }
-  }
-  return buffer;
+  }).buffer;
 }
 
 export type DecodedWav = { samples: Float32Array; sampleRate: number };

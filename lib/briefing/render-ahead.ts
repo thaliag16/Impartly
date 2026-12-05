@@ -12,6 +12,7 @@
 
 import { sha256Hex } from "../speech/pinned-files";
 import { isBriefingVoice, type BriefingVoice } from "../speech/pins";
+import { floatToPcm16, pcm16ToFloat } from "../speech/wav";
 import type { BriefingScript } from "./script";
 
 export interface AudioClip {
@@ -58,7 +59,7 @@ export const MIN_SPEED = 0.5;
 export const RENDER_LOOKAHEAD = 3;
 export const MAX_SPEED = 2;
 /** Bumped when the renderer's output for the same text, voice and speed changes. */
-const CLIP_VERSION = "kokoro-v1";
+const CLIP_VERSION = "kokoro-v2"; // v2: clips stored as 16-bit (run 33)
 
 export async function clipKey(subtle: SubtleCrypto, text: string, voice: BriefingVoice, speed: number): Promise<string> {
   const hash = await sha256Hex(subtle, new TextEncoder().encode(text));
@@ -214,7 +215,9 @@ export function memoryClipStore(): ClipStore {
 /** Cache Storage needs URL keys; this made-up origin is never fetched. */
 const CLIP_URL_PREFIX = "https://impartly.invalid/audio/";
 
-/** Clips kept in the browser's Cache Storage as raw little-endian float32 samples. */
+/** Clips kept in the browser's Cache Storage as raw 16-bit samples (run 33): the same values
+ * the briefing's WAV file holds, so nothing audible is lost, at half the size of float32.
+ * Clips stored as float32 before (no x-sample-format header) still read. */
 export function cacheApiClipStore(storage: CacheStorage, name: string): ClipStore {
   // Opened once per store, not once per clip (run 31).
   let opened: Promise<Cache> | null = null;
@@ -229,14 +232,20 @@ export function cacheApiClipStore(storage: CacheStorage, name: string): ClipStor
       if (!hit) return undefined;
       const sampleRate = Number(hit.headers.get("x-sample-rate"));
       if (!Number.isFinite(sampleRate) || sampleRate <= 0) return undefined;
-      return { sampleRate, samples: new Float32Array(await hit.arrayBuffer()) };
+      const body = await hit.arrayBuffer();
+      if (hit.headers.get("x-sample-format") === "s16") return { sampleRate, samples: pcm16ToFloat(new Int16Array(body)) };
+      return { sampleRate, samples: new Float32Array(body) };
     },
     async put(key, clip) {
-      const body = new Float32Array(clip.samples);
+      const body = floatToPcm16(clip.samples);
       await (await open()).put(
         CLIP_URL_PREFIX + key,
         new Response(body.buffer, {
-          headers: { "content-type": "application/octet-stream", "x-sample-rate": String(clip.sampleRate) },
+          headers: {
+            "content-type": "application/octet-stream",
+            "x-sample-rate": String(clip.sampleRate),
+            "x-sample-format": "s16",
+          },
         }),
       );
     },

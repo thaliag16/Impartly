@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFakeRenderer, FAKE_SAMPLE_RATE, fakeToneHz } from "./fake-renderer";
-import { loadClips, MissingClipsError } from "./queue";
+import { encodeWav, loadClips, MissingClipsError } from "./queue";
 import { assembleBriefing, type BriefingItem } from "./script";
 import {
   cacheApiClipStore,
@@ -47,7 +47,7 @@ function fakeRenderer() {
 describe("clipKey", () => {
   it("depends on the text, voice and speed, and holds no text", async () => {
     const a = await clipKey(subtle, "Hello there.", "af_heart", 1);
-    expect(a).toMatch(/^kokoro-v1\/af_heart\/1\.00\/[0-9a-f]{64}$/);
+    expect(a).toMatch(/^kokoro-v2\/af_heart\/1\.00\/[0-9a-f]{64}$/);
     expect(a).not.toContain("Hello");
     expect(await clipKey(subtle, "Hello there.", "af_heart", 1)).toBe(a);
     expect(await clipKey(subtle, "Hello there!", "af_heart", 1)).not.toBe(a);
@@ -149,7 +149,7 @@ describe("renderAhead", () => {
 });
 
 describe("cacheApiClipStore", () => {
-  it("round-trips a clip through Cache Storage as raw float32 with its sample rate", async () => {
+  it("round-trips a clip through Cache Storage as 16-bit samples with its sample rate (run 33)", async () => {
     const entries = new Map<string, Response>();
     const cache = {
       match: async (key: string) => entries.get(key)?.clone(),
@@ -157,13 +157,30 @@ describe("cacheApiClipStore", () => {
     };
     const storage = { open: async () => cache } as unknown as CacheStorage;
     const store = cacheApiClipStore(storage, "impartly-briefing-audio-v1");
-    const clip: AudioClip = { sampleRate: 24_000, samples: Float32Array.from([0, 0.5, -0.25, 1]) };
-    const key = "kokoro-v1/af_heart/1.00/" + "0".repeat(64);
+    const samples = Float32Array.from([0, 0.5, -0.25, 1, -1, 2, -2, Number.NaN, 0.123456]);
+    const clip: AudioClip = { sampleRate: 24_000, samples };
+    const key = "kokoro-v2/af_heart/1.00/" + "0".repeat(64);
     expect(await store.get(key)).toBeUndefined();
     await store.put(key, clip);
     // Keys are stored as same-origin-looking URLs, never with sentence text.
     expect([...entries.keys()][0]).toBe(`https://impartly.invalid/audio/${key}`);
-    expect(await store.get(key)).toEqual(clip);
+    const stored = entries.get(`https://impartly.invalid/audio/${key}`)!;
+    expect(stored.headers.get("x-sample-format")).toBe("s16");
+    expect((await stored.clone().arrayBuffer()).byteLength).toBe(samples.length * 2); // half of float32
+    const back = (await store.get(key))!;
+    expect(back.sampleRate).toBe(24_000);
+    // Lossless for what is played: the WAV written from the stored clip is byte for byte the same.
+    expect(encodeWav([back], [0], samples.length, 24_000)).toEqual(encodeWav([clip], [0], samples.length, 24_000));
+  });
+
+  it("still reads a clip stored as float32 before run 33", async () => {
+    const legacy = Float32Array.from([0, 0.5, -0.25]);
+    const cache = {
+      match: async () =>
+        new Response(legacy.slice().buffer, { headers: { "x-sample-rate": "24000", "content-type": "application/octet-stream" } }),
+    };
+    const store = cacheApiClipStore({ open: async () => cache } as unknown as CacheStorage, "x");
+    expect(await store.get("kokoro-v1/af_heart/1.00/" + "0".repeat(64))).toEqual({ sampleRate: 24_000, samples: legacy });
   });
 });
 
@@ -221,14 +238,14 @@ describe("cacheApiClipStore pruning", () => {
     const storage = { open: async () => cache } as unknown as CacheStorage;
     const store = cacheApiClipStore(storage, "impartly-briefing-audio-v1");
     const clip: AudioClip = { sampleRate: 24_000, samples: Float32Array.from([0, 0.5]) };
-    const old = "kokoro-v1/af_heart/1.00/" + "0".repeat(64);
-    const kept = "kokoro-v1/bm_daniel/1.50/" + "0".repeat(64);
+    const old = "kokoro-v2/af_heart/1.00/" + "0".repeat(64);
+    const kept = "kokoro-v2/bm_daniel/1.50/" + "0".repeat(64);
     await store.put(old, clip);
     await store.put(kept, clip);
     entries.set("https://impartly.invalid/other/thing", new Response("x"));
     expect(await pruneClips(store, new Set([kept]))).toBe(1);
     expect(await store.get(old)).toBeUndefined();
-    expect(await store.get(kept)).toEqual(clip);
+    expect((await store.get(kept))?.samples[1]).toBeCloseTo(0.5, 4); // stored as 16-bit (run 33)
     expect(entries.has("https://impartly.invalid/other/thing")).toBe(true);
   });
 });
