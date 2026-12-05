@@ -255,7 +255,8 @@ test("nothing plays while the mic is open; the Bell cues mark the start and end"
   // Listening ends on its own (end of speech, nobody speaking, or the 10 s cap; never a
   // fixed timer), then the briefing resumes on its own and the mic is closed.
   await expect(page.locator("main")).toHaveAttribute("data-ask-end", /^(done|no_speech|max)$/, { timeout: 15_000 });
-  await expect(page.getByTestId("player-status")).toHaveText(/Got your question|I did not hear a question/);
+  // The recording is transcribed on the device (the stand-in transcriber in UI tests).
+  await expect(page.getByTestId("player-status")).toHaveText(/You asked: "stand-in question, \d+\.\d seconds"|I did not hear a question/);
   await expect.poll(async () => (await audioState(page)).paused).toBe(false);
   const result = await probe(page);
   expect(result.micCloses).toBe(1);
@@ -306,6 +307,7 @@ test("Ask stops listening about 0.6 s after the question ends, then resumes the 
   await expect(page.locator("main")).toHaveAttribute("data-ask-end", "done", { timeout: 8_000 });
   // Cue, 1.2 s of speech and 0.6 s of quiet: well under the 5 s no-speech and 10 s caps.
   expect(Date.now() - asked).toBeLessThan(5_000);
-  await expect(page.getByTestId("player-status")).toHaveText(/Got your question/);
+  // About 1.2 s of speech plus the 0.6 s of quiet reached the transcriber, nothing after the stop.
+  await expect(page.getByTestId("player-status")).toHaveText(/^You asked: "stand-in question, (1\.[5-9]|2\.[0-4]) seconds"\. Answers come in the next update\.$/);
   await expect.poll(async () => (await audioState(page)).paused).toBe(false);
 });

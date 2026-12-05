@@ -43,7 +43,9 @@ import {
 import type { BriefingScript } from "../../lib/briefing/script";
 import { VOICE_LABELS } from "../../lib/briefing/settings";
 import { createWorkerRenderer } from "../../lib/briefing/worker-renderer";
+import { createFakeTranscriber } from "../../lib/speech/fake-transcriber";
 import { micAudio, recordQuestion, type RecordReason } from "../../lib/speech/question-recorder";
+import { createWorkerTranscriber, type WorkerTranscriber } from "../../lib/speech/worker-transcriber";
 import type { LoadingStage } from "../../lib/ui/loading";
 import { LoadingScreen } from "../ui/loading-screen";
 import type { BriefingVoice } from "../../lib/speech/pins";
@@ -117,8 +119,18 @@ export function PlayerView({
   const [listening, setListening] = useState(false);
   // Why the last question recording stopped (lib/speech/question-recorder.ts); for tests.
   const [askEnd, setAskEnd] = useState<RecordReason | null>(null);
+  const [askQuestion, setAskQuestion] = useState<string | null>(null);
   const askAbort = useRef<AbortController | null>(null);
   useEffect(() => () => askAbort.current?.abort(), []);
+  // Speech to text on the phone (Moonshine in a worker), started on the first Ask.
+  const transcriber = useRef<WorkerTranscriber | null>(null);
+  useEffect(
+    () => () => {
+      void transcriber.current?.dispose();
+      transcriber.current = null;
+    },
+    [],
+  );
   const [note, setNote] = useState<string | null>(null);
   const [budget, setBudget] = useState<BudgetState>("pending");
   // What the loading screen shows; null once the audio is ready or failed.
@@ -321,6 +333,10 @@ export function PlayerView({
     asking.current = true;
     // Made inside the tap: iOS only lets an AudioContext start from a user gesture.
     const context = new AudioContext();
+    // The speech-to-text model loads while the question is spoken (a no-op once loaded).
+    transcriber.current ??= fakeRenderer ? createFakeTranscriber() : createWorkerTranscriber();
+    const stt = transcriber.current;
+    void stt.load().catch(() => undefined); // a failure shows when transcribing
     setListening(true);
     setNote(null);
     setAskEnd(null);
@@ -347,12 +363,26 @@ export function PlayerView({
     setListening(false);
     if (recorded.reason === "cancelled") return;
     await playCue(endCueRef.current);
+    // Transcribe on the phone while the briefing stays paused; the audio never leaves it.
+    let question = "";
+    let heard = recorded.reason !== "no_speech";
+    if (heard) {
+      setLoading({ kind: "answer", step: "transcribing" });
+      try {
+        question = (await stt.transcribe(recorded.samples, recorded.sampleRate)).trim();
+      } catch {
+        heard = false;
+      }
+      setLoading(null);
+    }
+    setAskQuestion(question || null);
     asking.current = false;
     const result = await player.micClosed();
     if (result === "failed") setNote("The browser blocked playback. Tap Play again.");
-    else if (recorded.reason === "no_speech") setNote("I did not hear a question. Tap Ask to try again.");
-    else setNote("Got your question. Answers come in a later update; nothing was kept.");
-  }, [playCue]);
+    else if (recorded.reason === "no_speech" || (heard && !question)) setNote("I did not hear a question. Tap Ask to try again.");
+    else if (!heard) setNote("I could not make out the question. Tap Ask to try again.");
+    else setNote(`You asked: "${question}". Answers come in the next update.`);
+  }, [playCue, fakeRenderer]);
 
   const ready = phase.kind === "ready" && timeline !== null && state !== null;
   const isListening = listening;
@@ -373,7 +403,7 @@ export function PlayerView({
   const controlsOff = !ready || isListening;
 
   return (
-    <main className="px-page px-player" data-render-budget={budget} data-ask-end={askEnd ?? undefined} aria-busy={loading ? true : undefined}>
+    <main className="px-page px-player" data-render-budget={budget} data-ask-end={askEnd ?? undefined} data-ask-question={askQuestion ?? undefined} aria-busy={loading ? true : undefined}>
       {loading ? <LoadingScreen stage={loading} /> : null}
       <header className="px-header">
         <Link href="/" className="px-btn px-btn-quiet px-square" aria-label="Back to home">
