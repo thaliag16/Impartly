@@ -92,6 +92,28 @@ async function play(page: Page) {
   await expect(page.getByTestId("player-status")).toHaveText("Playing");
 }
 
+test("a loading screen covers the player while the audio is prepared, then gets out of the way", async ({ page }) => {
+  await page.addInitScript(installProbe);
+  await seedBriefing(page);
+  await signIn(page, "/");
+  // The stand-in renderer, slowed (test builds only) so the loading screen can be seen.
+  await page.goto("/listen?renderDelayMs=250");
+  const loading = page.getByTestId("loading-screen");
+  await expect(loading).toBeVisible();
+  await expect(loading.getByRole("status")).toContainText("Recording your briefing");
+  await expect(loading).toContainText(/\d+ of \d+ sentences? ready\./);
+  const bar = loading.getByRole("progressbar", { name: "Recording your briefing" });
+  await expect(bar).toHaveAttribute("aria-valuemin", "0");
+  await expect(bar).toHaveAttribute("aria-valuemax", "100");
+  await expect(page.locator("main")).toHaveAttribute("aria-busy", "true");
+  // Accessible while it shows (the player's watermelon Ask is behind it and disabled).
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await expect(loading).toBeHidden({ timeout: 30_000 });
+  await expect(page.locator("main")).not.toHaveAttribute("aria-busy", "true");
+  await expect(button(page, "Play")).toBeEnabled();
+});
+
 test("home links to the player, and signed out it goes to sign-in", async ({ page }) => {
   await page.goto("/listen");
   await expect(page).toHaveURL(/\/login\?next=%2Flisten$/);

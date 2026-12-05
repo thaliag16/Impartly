@@ -445,3 +445,62 @@ body {
   min-height: 72px;
   font-size: 24px;
 }
+
+/* ---- Loading screen (app/ui/loading-screen.tsx) -------------------------------------- */
+
+.px-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--sand);
+}
+
+.px-loading-card {
+  width: 100%;
+  max-width: 360px;
+}
+
+.px-loading-card .px-label {
+  margin: 0 0 4px;
+}
+
+.px-blocks {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  height: 20px;
+}
+
+.px-block {
+  background: var(--dune);
+  border: 2px solid var(--mocha-ink);
+}
+
+.px-block-on {
+  background: var(--mocha-green);
+}
+
+/* Indeterminate: one square hops along the track in steps (pixel motion, no easing). */
+.px-blocks-busy .px-block:first-child {
+  background: var(--mocha-green);
+  animation: px-hop 1.6s steps(10, end) infinite;
+}
+
+@keyframes px-hop {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(1000% + 40px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-blocks-busy .px-block:first-child {
+    animation: none;
+  }
+}
