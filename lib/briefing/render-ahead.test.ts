@@ -324,6 +324,11 @@ describe("prepareClips keeps the renderer fed (run 32)", () => {
     return { render, calls };
   }
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  /** Waits until `ready()` holds: hashing goes through crypto.subtle, which may take more than one tick. */
+  const until = async (ready: () => boolean) => {
+    for (let i = 0; i < 1000 && !ready(); i++) await tick();
+    expect(ready()).toBe(true);
+  };
 
   it("asks for the next sentence before the last one is stored, keeping at most RENDER_LOOKAHEAD in flight", async () => {
     expect(RENDER_LOOKAHEAD).toBeGreaterThanOrEqual(2);
@@ -340,10 +345,10 @@ describe("prepareClips keeps the renderer fed (run 32)", () => {
       },
     };
     const run = prepareClips(script, { voice: "af_heart", speed: 1, store, render: held.render, subtle });
-    await tick();
     const n = script.sentences.length;
-    expect(held.calls.length).toBe(Math.min(RENDER_LOOKAHEAD, n));
+    await until(() => held.calls.length === Math.min(RENDER_LOOKAHEAD, n));
     held.calls[0].finish();
+    await until(() => puts.length === 1);
     await tick();
     // The first clip is still being written, and the renderer already has the next ones.
     expect(puts).toHaveLength(1);
@@ -351,7 +356,7 @@ describe("prepareClips keeps the renderer fed (run 32)", () => {
     expect(held.calls.slice(1).some((c) => !c.signal?.aborted)).toBe(n > 1);
     releasePut();
     for (let i = 1; i < n; i++) {
-      await tick();
+      await until(() => held.calls.length > i);
       held.calls[i].finish();
       expect(held.calls.filter((c, j) => j > i).length).toBeLessThanOrEqual(RENDER_LOOKAHEAD);
     }
@@ -373,7 +378,7 @@ describe("prepareClips keeps the renderer fed (run 32)", () => {
       subtle,
       signal: controller.signal,
     });
-    await tick();
+    await until(() => held.calls.length === Math.min(RENDER_LOOKAHEAD, script.sentences.length));
     expect(held.calls.length).toBeGreaterThan(1);
     controller.abort();
     await expect(run).rejects.toThrow();
@@ -383,7 +388,7 @@ describe("prepareClips keeps the renderer fed (run 32)", () => {
   it("a failed render stops the run and cancels the renders queued after it", async () => {
     const held = heldRenderer();
     const run = prepareClips(script, { voice: "af_heart", speed: 1, store: memoryClipStore(), render: held.render, subtle });
-    await tick();
+    await until(() => held.calls.length === Math.min(RENDER_LOOKAHEAD, script.sentences.length));
     held.calls[0].fail(new Error("render broke"));
     await expect(run).rejects.toThrow("render broke");
     expect(held.calls.slice(1).every((c) => c.signal?.aborted)).toBe(true);
