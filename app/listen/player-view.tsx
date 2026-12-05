@@ -30,15 +30,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createFakeRenderer } from "../../lib/briefing/fake-renderer";
 import { unlockMedia, type MediaUnlock } from "../../lib/briefing/media-unlock";
 import { BRIEFING_TITLE, createPlayer, type Player, type PlayerState } from "../../lib/briefing/player";
-import { buildQueue, loadClips, waveformLevels, type Timeline } from "../../lib/briefing/queue";
+import { buildQueue, waveformLevels, type Timeline } from "../../lib/briefing/queue";
 import { deviceClassHint, renderLogInput, shouldLogRender, type LoggedRenderPath, type RenderLogOutcome } from "../../lib/briefing/render-log";
 import { chooseRenderPath, fallbackPaths, prepareRenderer, renderPathOptions, warmUpCheck, type GpuLike } from "../../lib/briefing/render-path";
 import {
   cacheApiClipStore,
   memoryClipStore,
+  prepareClips,
   pruneClips,
-  renderAhead,
-  scriptClipKeys,
   type RenderSentence,
 } from "../../lib/briefing/render-ahead";
 import type { BriefingScript } from "../../lib/briefing/script";
@@ -146,7 +145,7 @@ export function PlayerView({
       }
       const store = typeof caches !== "undefined" ? cacheApiClipStore(caches, CLIP_CACHE) : memoryClipStore();
       const subtle = crypto.subtle;
-      const report = await renderAhead(script, {
+      const { report, clips, keys } = await prepareClips(script, {
         voice,
         speed,
         store,
@@ -173,8 +172,8 @@ export function PlayerView({
       }
       // Clips of another voice or speed (or an older briefing) have other keys, so they are
       // never played; remove them so they do not fill the device's storage.
-      await pruneClips(store, await scriptClipKeys(script, { voice, speed, subtle })).catch(() => 0);
-      const clips = await loadClips(script, { store, subtle, voice, speed });
+      // The clips come straight from the render step: nothing is hashed or read twice.
+      await pruneClips(store, keys).catch(() => 0);
       const queue = buildQueue(script, clips);
       if (abort.signal.aborted) return;
       url = URL.createObjectURL(new Blob([queue.wav], { type: "audio/wav" }));
