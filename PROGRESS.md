@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-02 (run 30) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-05 (run 31) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -168,6 +168,14 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-05 run 31
+- Picked: efficiency audit (Thalia, 2026-12-05: "audit the code to make it run as efficiently as possible"; she chose efficiency runs in Phase 2 plus a Phase 3 research note, no Phase 3 code). Audit findings, in the order they are being fixed: (1) `/listen` hashed every sentence three times and read every clip from Cache Storage twice before Play (renderAhead, then scriptClipKeys, then loadClips); (2) the worker idles between sentences because renderAhead waits on hashing and the store write before asking for the next render; (3) clips are stored as float32 although the WAV is 16-bit; (4) Cache Storage was opened on every clip; (5) the WAV encoder writes sample by sample, and exists twice; (6) the cron job calls the pull route every 5 minutes even when nobody is due (288 calls a day). Branch `agent/phase2-clip-io` from `main`.
+- Measured first (local, macOS, `main` at cc2acb4): typecheck, lint, secret scan (0), unit and DB 1237/1237 (PostgreSQL 16 local), build pass; UI 46/47: `settings.e2e.ts` "works from the keyboard alone" fails on macOS on `main` too (ArrowDown on a native select opens the macOS popup instead of changing it); it passes in CI on Linux. Not touched.
+- Tests first (`render-ahead.test.ts`, +3, failed because `prepareClips` did not exist): a first render hashes each sentence once and reads nothing back; a reload reads each clip exactly once and renders nothing; `cacheApiClipStore` opens its cache once.
+- Built: `prepareClips` returns the render report with every clip in play order and the key set; `renderAhead` is now a wrapper that returns the report (other callers unchanged). `/listen` builds the queue from those clips and prunes with those keys, so a reload reads the briefing from storage once instead of twice and hashes it once instead of three times. `cacheApiClipStore` opens its cache once per store (and retries after a failed open).
+- Checks before → after (local): unit and DB 1237 → 1240; typecheck, lint, secret scan (0), build pass; UI 46/47 as before (same macOS-only failure).
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
+- Next: run 32, keep the render worker fed (send the next sentence before the last one is stored).
 ### 2026-12-02 run 30
 - Picked: Run C, a render speed benchmark. Branch `agent/phase2-render-bench` (stacked on #49).
 - Tests first: `lib/bench/render-bench.test.ts` (12) and `bench/model-mirror.test.ts` (2).

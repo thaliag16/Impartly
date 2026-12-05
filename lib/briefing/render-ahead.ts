@@ -63,18 +63,27 @@ export async function clipKey(subtle: SubtleCrypto, text: string, voice: Briefin
   return `${CLIP_VERSION}/${voice}/${speed.toFixed(2)}/${hash}`;
 }
 
-export async function renderAhead(
-  script: BriefingScript,
-  options: {
-    voice: BriefingVoice;
-    speed: number;
-    store: ClipStore;
-    render: RenderSentence;
-    subtle: SubtleCrypto;
-    signal?: AbortSignal;
-    onProgress?: (done: number, total: number) => void;
-  },
-): Promise<RenderReport> {
+export interface PreparedClips {
+  report: RenderReport;
+  /** One clip per sentence, in play order (kept or just rendered): ready for buildQueue. */
+  clips: AudioClip[];
+  /** The keys of every clip this script needs in this voice and speed: what pruneClips keeps. */
+  keys: Set<string>;
+}
+
+type RenderOptions = {
+  voice: BriefingVoice;
+  speed: number;
+  store: ClipStore;
+  render: RenderSentence;
+  subtle: SubtleCrypto;
+  signal?: AbortSignal;
+  onProgress?: (done: number, total: number) => void;
+};
+
+/** Renders what is missing and returns the report with every clip, so nothing is hashed
+ * or read from the store a second time before playback (run 31). */
+export async function prepareClips(script: BriefingScript, options: RenderOptions): Promise<PreparedClips> {
   const { voice, speed, store, render, subtle, signal, onProgress } = options;
   if (!isBriefingVoice(voice)) throw new Error(`Unknown voice: ${String(voice)}`);
   if (!(Number.isFinite(speed) && speed >= MIN_SPEED && speed <= MAX_SPEED)) {
@@ -94,15 +103,19 @@ export async function renderAhead(
     realTimeFactor: 0,
   };
   const total = script.sentences.length;
+  const clips: AudioClip[] = [];
+  const keys = new Set<string>();
 
   for (const sentence of script.sentences) {
     signal?.throwIfAborted();
     report.characters += sentence.text.length;
     const key = await clipKey(subtle, sentence.text, voice, speed);
+    keys.add(key);
     const kept = await store.get(key);
     if (kept) {
       report.cached++;
       report.audioSeconds += kept.samples.length / kept.sampleRate;
+      clips.push(kept);
     } else {
       const { clip, seconds } = await render(sentence.text, voice, speed, signal);
       await store.put(key, clip);
@@ -111,11 +124,17 @@ export async function renderAhead(
       report.renderSeconds += seconds;
       report.audioSeconds += length;
       report.renderedAudioSeconds += length;
+      clips.push(clip);
     }
     onProgress?.(report.rendered + report.cached, total);
   }
   report.realTimeFactor = report.renderedAudioSeconds > 0 ? report.renderSeconds / report.renderedAudioSeconds : 0;
-  return report;
+  return { report, clips, keys };
+}
+
+/** Renders what is missing and returns only the render report. */
+export async function renderAhead(script: BriefingScript, options: RenderOptions): Promise<RenderReport> {
+  return (await prepareClips(script, options)).report;
 }
 
 /** The keys of every clip this script needs in this voice and speed. */
@@ -159,9 +178,16 @@ const CLIP_URL_PREFIX = "https://impartly.invalid/audio/";
 
 /** Clips kept in the browser's Cache Storage as raw little-endian float32 samples. */
 export function cacheApiClipStore(storage: CacheStorage, name: string): ClipStore {
+  // Opened once per store, not once per clip (run 31).
+  let opened: Promise<Cache> | null = null;
+  const open = () =>
+    (opened ??= storage.open(name).catch((error: unknown) => {
+      opened = null; // try again next time rather than keep a failed open
+      throw error;
+    }));
   return {
     async get(key) {
-      const hit = await (await storage.open(name)).match(CLIP_URL_PREFIX + key);
+      const hit = await (await open()).match(CLIP_URL_PREFIX + key);
       if (!hit) return undefined;
       const sampleRate = Number(hit.headers.get("x-sample-rate"));
       if (!Number.isFinite(sampleRate) || sampleRate <= 0) return undefined;
@@ -169,7 +195,7 @@ export function cacheApiClipStore(storage: CacheStorage, name: string): ClipStor
     },
     async put(key, clip) {
       const body = new Float32Array(clip.samples);
-      await (await storage.open(name)).put(
+      await (await open()).put(
         CLIP_URL_PREFIX + key,
         new Response(body.buffer, {
           headers: { "content-type": "application/octet-stream", "x-sample-rate": String(clip.sampleRate) },
@@ -177,11 +203,11 @@ export function cacheApiClipStore(storage: CacheStorage, name: string): ClipStor
       );
     },
     async keys() {
-      const requests = await (await storage.open(name)).keys();
+      const requests = await (await open()).keys();
       return requests.map((r) => r.url).filter((url) => url.startsWith(CLIP_URL_PREFIX)).map((url) => url.slice(CLIP_URL_PREFIX.length));
     },
     async delete(key) {
-      await (await storage.open(name)).delete(CLIP_URL_PREFIX + key);
+      await (await open()).delete(CLIP_URL_PREFIX + key);
     },
   };
 }
