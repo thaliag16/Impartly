@@ -169,6 +169,13 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-05 run 37
+- Picked: Thalia's request (2026-12-05): "skip loading the model when everything is cached". Branch `agent/phase2-lazy-model` (stacked on #57).
+- Tests first (failed for the right reason, `lazyRender is not a function`), in `lib/briefing/render-path.test.ts`: a first visit prepares the renderer once however many sentences render; a fully cached reload never prepares it; calls at the same time share one preparation; a failed preparation rejects every render with its error (stage kept) and is not retried; arguments and the abort signal pass through.
+- Built: `lazyRender(prepare)` in `lib/briefing/render-path.ts`. `/listen` wraps the whole path choice, worker start, model load and WebGPU warm-up check in it, so they run on the first sentence that is not cached. On a reload with every clip cached (the usual case after the first listen of the day) the phone no longer downloads or starts the 325 MB model or a worker, and Play appears after the cache reads alone. The render log path is still the path that loaded; nothing is logged when nothing rendered (unchanged).
+- Not covered by a UI test: the UI tests run `/listen` with the stand-in renderer (`IMPARTLY_E2E_FAKE_RENDER=1`), so the real-model path is covered by the unit tests above. For Thalia's iPhone test: open `/listen` twice; the second time should show the loading screen only briefly, with no "Warming up the voice".
+- Checks before → after (local): unit 1024 → 1029 (DB tests skipped locally, untouched); typecheck, lint, secret scan (0), build pass; audio UI tests incl. spike 26/26.
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
 ### 2026-12-05 run 36
 - Picked: Thalia's request (2026-12-05): "add a loading screen when the models or the audio is loading or when someone asks a question and the model needs to pull a query". Branch `agent/phase2-loading-screen` (stacked on #54).
 - Tests first (failed for the right reason, no screen): `lib/ui/loading.test.ts` pins the wording and percent for each stage; `e2e/listen.e2e.ts` "a loading screen covers the player while the audio is prepared, then gets out of the way" (status text, progressbar 0 to 100, `aria-busy` on main, axe clean, then gone and Play enabled).

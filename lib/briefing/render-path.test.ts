@@ -5,12 +5,15 @@ import {
   chooseRenderPath,
   fallbackPaths,
   hasGpuAdapter,
+  lazyRender,
   prepareRenderer,
   renderPathOptions,
   warmUpCheck,
   type RenderPath,
 } from "./render-path";
-import type { RenderSentence } from "./render-ahead";
+import { createFakeRenderer } from "./fake-renderer";
+import { memoryClipStore, prepareClips, type RenderSentence } from "./render-ahead";
+import { assembleBriefing } from "./script";
 
 const adapter = { features: new Set<string>() };
 const gpuWith = (answer: () => Promise<unknown>) => ({ requestAdapter: answer });
@@ -186,5 +189,77 @@ describe("warmUpCheck", () => {
     await expect(warmUpCheck(renderOf(new Float32Array([0.1, NaN])))).rejects.toThrow(/not finite/);
     await expect(warmUpCheck(renderOf(new Float32Array([0.1, Infinity])))).rejects.toThrow(/not finite/);
     await expect(warmUpCheck(renderOf(new Float32Array(0)))).rejects.toThrow(/no audio/);
+  });
+});
+
+describe("lazyRender: the model loads only when a sentence must be rendered", () => {
+  const script = assembleBriefing([
+    {
+      id: "n1",
+      feedId: "11111111-1111-4111-8111-111111111111",
+      source: "The Invented Ledger",
+      subject: "Larkspur Robotics raises a Series B",
+      summary: "Larkspur Robotics raised $40 million. The round was led by Fernhill Capital.",
+      partial: false,
+      receivedAt: "2026-11-24T06:00:00Z",
+    },
+  ]);
+  const subtle = globalThis.crypto.subtle;
+  const counted = () => {
+    let prepares = 0;
+    const lazy = lazyRender(async () => {
+      prepares += 1;
+      return createFakeRenderer({ delayMs: 0 }).render;
+    });
+    return { lazy, prepares: () => prepares };
+  };
+
+  it("a first visit prepares the renderer once, however many sentences render", async () => {
+    const store = memoryClipStore();
+    const { lazy, prepares } = counted();
+    const { report } = await prepareClips(script, { voice: "af_heart", speed: 1, store, render: lazy.render, subtle });
+    expect(report.rendered).toBe(script.sentences.length);
+    expect(script.sentences.length).toBeGreaterThan(1);
+    expect(prepares()).toBe(1);
+    expect(lazy.started()).toBe(true);
+  });
+
+  it("a fully cached reload never prepares the renderer (no model download)", async () => {
+    const store = memoryClipStore();
+    await prepareClips(script, { voice: "af_heart", speed: 1, store, render: counted().lazy.render, subtle });
+    const { lazy, prepares } = counted();
+    const { report } = await prepareClips(script, { voice: "af_heart", speed: 1, store, render: lazy.render, subtle });
+    expect(report.rendered).toBe(0);
+    expect(prepares()).toBe(0);
+    expect(lazy.started()).toBe(false);
+  });
+
+  it("calls made at the same time share one preparation", async () => {
+    const { lazy, prepares } = counted();
+    await Promise.all([lazy.render("One.", "af_heart", 1), lazy.render("Two.", "af_heart", 1)]);
+    expect(prepares()).toBe(1);
+  });
+
+  it("a failed preparation rejects every render with its error and is not retried", async () => {
+    let prepares = 0;
+    const lazy = lazyRender(async () => {
+      prepares += 1;
+      throw Object.assign(new Error("no model"), { stage: "model" });
+    });
+    await expect(lazy.render("One.", "af_heart", 1)).rejects.toThrow("no model");
+    await expect(lazy.render("Two.", "af_heart", 1)).rejects.toMatchObject({ stage: "model" });
+    expect(prepares).toBe(1);
+  });
+
+  it("passes each call's arguments and signal through to the prepared renderer", async () => {
+    const seen: unknown[][] = [];
+    const inner: RenderSentence = async (...args) => {
+      seen.push(args);
+      return { clip: { samples: new Float32Array(1), sampleRate: 24_000 }, seconds: 0 };
+    };
+    const lazy = lazyRender(async () => inner);
+    const signal = new AbortController().signal;
+    await lazy.render("Hello.", "bm_daniel", 1.25, signal);
+    expect(seen).toEqual([["Hello.", "bm_daniel", 1.25, signal]]);
   });
 });
