@@ -71,3 +71,25 @@ export const CheckIcon = () => (
     ]}
   />
 );
+
+// An hourglass, for waiting (the loading screen's tile).
+export const HourglassIcon = () => (
+  <Pixels
+    size={[8, 10]}
+    cells={[
+      [0, 0, 8, 1],
+      [1, 1, 1, 2],
+      [6, 1, 1, 2],
+      [2, 2, 4, 1],
+      [2, 3, 1, 1],
+      [5, 3, 1, 1],
+      [3, 4, 2, 2],
+      [2, 6, 1, 1],
+      [5, 6, 1, 1],
+      [1, 7, 1, 2],
+      [6, 7, 1, 2],
+      [2, 7, 4, 2],
+      [0, 9, 8, 1],
+    ]}
+  />
+);
