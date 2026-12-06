@@ -135,7 +135,12 @@ export async function prepareRenderer<R extends PathRenderer>(options: {
  * for, so a briefing whose clips are all cached never downloads or starts the model.
  * Calls made while it prepares share the one preparation; a failed preparation rejects
  * every call with the same error and is not retried (the player asks for a reload). */
-export function lazyRender(prepare: () => Promise<RenderSentence>): { render: RenderSentence; started: () => boolean } {
+export function lazyRender(prepare: () => Promise<RenderSentence>): {
+  render: RenderSentence;
+  started: () => boolean;
+  /** Starts preparing now (e.g. while a question is spoken) without rendering anything. */
+  warm: () => Promise<void>;
+} {
   let ready: Promise<RenderSentence> | null = null;
   return {
     render: (text, voice, speed, signal) => {
@@ -143,5 +148,9 @@ export function lazyRender(prepare: () => Promise<RenderSentence>): { render: Re
       return ready.then((render) => render(text, voice, speed, signal));
     },
     started: () => ready !== null,
+    warm: () => {
+      ready ??= prepare();
+      return ready.then(() => undefined);
+    },
   };
 }

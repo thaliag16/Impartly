@@ -12,6 +12,7 @@ import { createRequestClient, getRequestUser } from "../supabase/request-client"
 import type { AnswerRouteDeps } from "./answer";
 import type { GmailRouteDeps } from "./gmail";
 import { answerQuestion, createAnswerClient } from "../answer/claude";
+import { fakeAnswerEnabled, fakeAnswerer } from "../answer/fake-answerer";
 import { searchCapFromEnv } from "../answer/prompt";
 
 export function gmailRouteDeps(): GmailRouteDeps {
@@ -43,35 +44,31 @@ export function answerRouteDeps(env: Record<string, string | undefined> = proces
     async newsletter(request, userId, newsletterId) {
       const rc = createRequestClient(request);
       if (!rc) return null;
-      const issue = await rc.client
+      // Plain filtered reads (no .single()), each limited to the user's own rows by RLS.
+      const issueRead = await rc.client
         .from("newsletters")
         .select("id, user_id, feed_id, sender_name, sender_address, subject")
         .eq("id", newsletterId)
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (issue.error || !issue.data || issue.data.user_id !== userId) return null;
-      const [summary, feed] = await Promise.all([
-        rc.client
-          .from("summaries")
-          .select("summary_text, created_at")
-          .eq("newsletter_id", newsletterId)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        issue.data.feed_id
-          ? rc.client.from("web_feeds").select("title").eq("id", issue.data.feed_id).maybeSingle()
-          : Promise.resolve({ data: null, error: null }),
+        .limit(1);
+      const issue = (issueRead.data ?? [])[0];
+      if (issueRead.error || !issue || issue.user_id !== userId) return null;
+      const [summaryRead, feedsRead] = await Promise.all([
+        rc.client.from("summaries").select("summary_text, created_at").eq("newsletter_id", newsletterId).order("created_at", { ascending: false }).limit(1),
+        issue.feed_id ? rc.client.from("web_feeds").select("id, title") : Promise.resolve({ data: [], error: null }),
       ]);
-      const text = typeof summary.data?.summary_text === "string" ? summary.data.summary_text.trim() : "";
-      if (summary.error || !text) return null;
+      const summary = (summaryRead.data ?? [])[0];
+      const text = typeof summary?.summary_text === "string" ? summary.summary_text.trim() : "";
+      if (summaryRead.error || !text) return null;
+      const feed = ((feedsRead.data ?? []) as { id: string; title: unknown }[]).find((f) => f.id === issue.feed_id);
       const name = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
       return {
-        source: (name(feed.data?.title) ?? name(issue.data.sender_name) ?? name(issue.data.sender_address) ?? "the newsletter").slice(0, 500),
-        subject: String(issue.data.subject ?? "").slice(0, 1_000),
+        source: (name(feed?.title) ?? name(issue.sender_name) ?? name(issue.sender_address) ?? "the newsletter").slice(0, 500),
+        subject: String(issue.subject ?? "").slice(0, 1_000),
         summary: text.slice(0, 20_000),
       };
     },
     answerer() {
+      if (fakeAnswerEnabled(env)) return fakeAnswerer;
       const key = env.ANTHROPIC_API_KEY?.trim();
       if (!key) return null;
       const client = createAnswerClient(key);
