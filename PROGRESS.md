@@ -1,5 +1,5 @@
 ## Status
-Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 49) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 50) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -232,6 +232,13 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 50
+- Picked (Thalia said "merge it and continue the loop"; #72 merged at her word while its CI was still running): what could go wrong on her first real iPhone question. The listening (speech-to-text) model, about 154 MB, starts downloading at the first Ask, so the first question waits on it, but the loading screen said only "Catching that" with an open-ended animation. The worker already reported download progress; the player did not listen. Branch `agent/phase3-stt-download` from `main`.
+- Tests first (both failed before the change): `lib/ui/loading.test.ts` (transcribing with a percent says "Getting ready to listen" and "Downloading the listening model, N%. This happens once; after that it lives on your phone."; without one, or on other steps, nothing changes); `e2e/listen.e2e.ts` (with the stand-in's download set to 4 s, the first question shows that line and a progress bar with a value, then is answered and its source said).
+- Built: `lib/ui/loading.ts` (the answer stage carries an optional percent, used only while transcribing); `app/listen/player-view.tsx` (follows the transcriber's progress; while a question waits on the download the screen shows its percent; once the model is in, the usual step); `lib/speech/fake-transcriber.ts` (UI tests only: an optional slow "download" with progress; `transcribe` waits for it, like the real worker).
+- Not changed: when the download starts (first Ask, not on page open, so nobody downloads 154 MB without asking a question).
+- Checks (local): typecheck, lint, secret scan (0) pass; unit and script tests 1067/1067; Listen UI tests 12/12.
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
 ### 2026-12-07 run 49
 - Picked (Thalia said "continue the loop"): `.env.example` listed `CONVERSATION_MODEL`, which nothing reads (the answer model is fixed in `lib/answer/claude.ts`), so a self-hoster setting it would think they had changed the model. A check of every key found two more: `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` (Outlook is not built). Branch `agent/env-example-live` from `main`.
 - Test first: `scripts/env-example.test.ts` fails when any key in `.env.example` is not read by non-test code in `app`, `lib`, `scripts`, `supabase`, `.github` or the root config files. It failed on exactly those three keys.
