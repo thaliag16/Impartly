@@ -223,6 +223,15 @@ describe("webFeedSource", () => {
     expect(later.items).toHaveLength(2);
   });
 
+  it("a first pull with nothing in the window takes the newest issue anyway; a later pull does not", async () => {
+    const { src } = sourceFor("https://ledger.example/feed/", feedFixture("rss-full.xml"));
+    const quiet = { since: new Date(NOW.getTime() + DAY) };
+    const first = await src.pull(pullOpts({ ...quiet, firstPull: true }));
+    expect(first.items.map((i) => i.subject)).toEqual(["Larkspur Robotics raises $40M & hires a CFO"]);
+    const later = await src.pull(pullOpts({ ...quiet, firstPull: false }));
+    expect(later.items).toEqual([]);
+  });
+
   it("reads Atom text content as text, not markup", async () => {
     const { src } = sourceFor("https://dispatch.example/atom.xml", feedFixture("atom.xml"));
     const r = await src.pull(pullOpts());

@@ -232,3 +232,29 @@ test("a catalog newsletter Impartly cannot read says so in the list and on Check
   await checkScreen(page, "unavailable error");
   expect(await storedFeeds(page)).toEqual([]);
 });
+
+test("after picking, one button gets the briefing now: it is the main action, then it opens Listen", async ({ page }) => {
+  // No newsletters yet: no briefing button.
+  await expect(page.getByTestId("brief-now")).toHaveCount(0);
+  await page.getByLabel("Name or website").fill("strictly");
+  await page.getByRole("list", { name: "Catalog matches" }).getByRole("button", { name: "Check StrictlyVC" }).click();
+  await page.getByTestId("add").click();
+  await expect(page.getByTestId("picker-done")).toHaveText("Added StrictlyVC.");
+
+  // With a newsletter on and the search box empty, "Get my briefing now" is the one main action.
+  const card = page.getByTestId("brief-now");
+  await expect(card.getByRole("heading", { name: "Ready to listen?" })).toBeVisible();
+  const button = page.getByTestId("brief-now-button");
+  await expect(button).toHaveCSS("background-color", WATERMELON_RGB);
+  await expect(page.getByTestId("find")).not.toHaveCSS("background-color", WATERMELON_RGB);
+  await checkScreen(page, "ready to listen");
+  // Typing a search hands the main action back to Find.
+  await page.getByLabel("Name or website").fill("tech");
+  await expect(page.getByTestId("find")).toHaveCSS("background-color", WATERMELON_RGB);
+  await expect(button).not.toHaveCSS("background-color", WATERMELON_RGB);
+  await page.getByLabel("Name or website").fill("");
+
+  // The pull here is the UI tests' stand-in (the fake Supabase has no pipeline); then Listen opens.
+  await button.click();
+  await expect(page).toHaveURL(/\/listen$/, { timeout: 30_000 });
+});

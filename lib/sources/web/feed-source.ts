@@ -98,25 +98,11 @@ export function webFeedSource(feed: StoredFeed, fetcher: WebFetcher, now: () => 
           return tb - ta || a.index - b.index;
         });
 
-      for (const { item } of ordered) {
-        const key = itemKey(item);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        if (item.published) {
-          if (Date.parse(item.published) < since.getTime()) continue;
-        } else if (firstPull && undatedTaken >= 1) {
-          // With no dates, a first pull cannot tell new from old: take only the top item.
-          continue;
-        }
+      const toItem = (item: (typeof ordered)[number]["item"], key: string): SourceItem | null => {
         const part = item.content ?? item.summary;
         const { text, truncated } = part ? toText(part, maxChars) : { text: "", truncated: false };
-        if (!text) continue;
-        if (items.length >= limit) {
-          capped = true;
-          break;
-        }
-        if (!item.published) undatedTaken++;
-        items.push({
+        if (!text) return null;
+        return {
           key,
           senderAddress,
           senderName,
@@ -126,8 +112,35 @@ export function webFeedSource(feed: StoredFeed, fetcher: WebFetcher, now: () => 
           truncated,
           partial: isPartial(item, text),
           url: item.link,
-        });
+        };
+      };
+      // A first pull with nothing in its window (a weekly newsletter, say) still takes the
+      // newest dated issue, so a newly picked newsletter always has something to hear.
+      let newestOutside: SourceItem | null = null;
+
+      for (const { item } of ordered) {
+        const key = itemKey(item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (item.published) {
+          if (Date.parse(item.published) < since.getTime()) {
+            if (firstPull && !newestOutside) newestOutside = toItem(item, key);
+            continue;
+          }
+        } else if (firstPull && undatedTaken >= 1) {
+          // With no dates, a first pull cannot tell new from old: take only the top item.
+          continue;
+        }
+        const built = toItem(item, key);
+        if (!built) continue;
+        if (items.length >= limit) {
+          capped = true;
+          break;
+        }
+        if (!item.published) undatedTaken++;
+        items.push(built);
       }
+      if (firstPull && items.length === 0 && newestOutside) items.push(newestOutside);
 
       return {
         items,
