@@ -5,9 +5,9 @@
 //   quietMs          the recorder stops after this much quiet (END_OF_SPEECH.silenceMs)
 //   endCueMs         the end Bell plays before transcription starts
 //   transcribeMs     Moonshine turns the clip into text
-//   firstSentenceMs  /api/answer streams until the first whole sentence (or the whole
-//                    answer, if it has one sentence)
-//   renderMs         Kokoro renders that first sentence; playback starts right after
+//   firstSentenceMs  /api/answer streams until the first piece the player speaks: the first
+//                    sentence, or its opening words if it is long (shortFirst, run 43)
+//   renderMs         Kokoro renders that first piece; playback starts right after
 // The render is timed on its own after the stream, because on the phone it starts the
 // moment the first sentence arrives, and the rest of the stream is network time.
 import { END_OF_SPEECH } from "../speech/end-of-speech";
@@ -65,7 +65,7 @@ export async function measureAnswerLatency(deps: {
       if (first !== null) return;
       first = sentence;
       row.firstSentenceMs = now() - start;
-    });
+    }, { shortFirst: true });
     const result = await deps.answer(row.heard, { onText: (text) => feed.push(text) });
     feed.end();
     row.searches = result.searches;

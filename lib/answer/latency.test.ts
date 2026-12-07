@@ -100,6 +100,29 @@ describe("measureAnswerLatency", () => {
   });
 });
 
+describe("measureAnswerLatency with a long first sentence", () => {
+  it("times the short opening piece the player speaks first, not the whole sentence", async () => {
+    const clock = fakeClock();
+    const rendered: string[] = [];
+    const row = await measureAnswerLatency({
+      question: LATENCY_QUESTIONS[3],
+      endCueMs: 0,
+      now: clock.now,
+      transcribe: async () => "q",
+      answer: async (_text, { onText }) => {
+        await clock.wait(300);
+        onText("Larkspur Robotics raised 40 million dollars in a round ");
+        await clock.wait(400);
+        onText("led by Fernhill Capital.");
+        return { text: "", sources: [{ kind: "newsletter", title: "The Invented Ledger" }], searches: 0 };
+      },
+      render: async (sentence) => void rendered.push(sentence),
+    });
+    expect(rendered).toEqual(["Larkspur Robotics raised 40 million dollars"]);
+    expect(row.firstSentenceMs).toBe(300);
+  });
+});
+
 describe("summarizeLatency", () => {
   const row = (totalMs: number | null, searches = 0, sources = 1): LatencyRow => ({
     id: String(totalMs),

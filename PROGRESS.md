@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-06 (run 42) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-06 (run 43) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -184,6 +184,13 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-06 run 43
+- Picked: the biggest lever from run 42's result, a shorter first piece of audio (rendering the first sentence took 2.5-3 s of the 4.1 s stand-in median). Branch `agent/phase3-short-first` (stacked on #63). Done in the player, not the prompt, so it holds for any answer and is measured by the free CI run.
+- Tests first (failed: option missing), `lib/answer/speak.test.ts`: with `shortFirst`, a first sentence of more than 8 words is spoken in two: its opening 3-8 words, up to a comma or cut before a joining word ("in", "because", "about" and the like), handed over as soon as those words arrive, then the rest; a first sentence of 8 words or fewer, or one with no natural break, stays whole; later sentences are never split; an answer that ends without a full stop is split the same way. `latency.test.ts`: the harness times the opening piece, not the whole sentence.
+- Built: `createSentenceFeed(onSentence, { shortFirst: true })` in `lib/answer/speak.ts`, used by `/listen` and by the latency harness. The status text still shows the whole answer.
+- Trade-off: a split first sentence has a short pause where it is cut. Thalia's listening decides whether that sounds acceptable; turning it off is one option in the player.
+- Checks (local): typecheck, lint, secret scan (0) pass; unit 1088 passed (6 new); listen UI tests 9/9. The new latency number comes from CI's models job (compare with run 42's 4071 ms median).
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
 ### 2026-12-06 run 42
 - Picked: the latency harness for "median time from end of question to first answer audio < 5 s over 20 test questions". Branch `agent/phase3-latency-harness` (stacked on #62).
 - Tests first (failed: modules missing), `lib/answer/latency.test.ts`: 20 distinct questions, each tied to an invented newsletter, both kinds (answerable from the newsletter, and needing facts beyond it); one measurement adds the quiet window (600 ms), the end cue, transcription, the stream up to the first whole sentence (or the whole answer if it has one sentence) and that sentence's render; a failed question is recorded, not thrown; the summary passes only with all 20 answered, a median under 5 s, no answer over the search cap and every answer cited. One test case was wrong as first written (its "slow" set had a 4.95 s median, which passes); fixed to 5.45 s.
