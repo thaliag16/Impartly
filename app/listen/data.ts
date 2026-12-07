@@ -22,6 +22,8 @@ export interface ListenData {
    *  the empty briefing offers "Get my briefing now", or the picker when none are on). */
   empty: boolean;
   feedsOn: number;
+  /** The user's own answer counts for today (UTC), under RLS; null when the read failed (run 52). */
+  answersToday: { answers: number }[] | null;
 }
 
 export async function loadListenData(client: SupabaseClient): Promise<ListenData | null> {
@@ -31,10 +33,11 @@ export async function loadListenData(client: SupabaseClient): Promise<ListenData
   } catch {
     return null; // the server's Supabase key is not configured
   }
-  const [briefing, settings, feedsRead] = await Promise.all([
+  const [briefing, settings, feedsRead, usageRead] = await Promise.all([
     loadLatestBriefing({ user: client, rpc }, { leadMinutes: leadMinutesFromEnv(process.env.PULL_LEAD_MINUTES) }),
     loadListenSettings(client),
     client.from("web_feeds").select("included"),
+    client.from("answer_usage").select("answers").eq("day", new Date().toISOString().slice(0, 10)),
   ]);
   if (!briefing.ok) return null;
   const { voice, speed } = settings ?? DEFAULT_LISTEN_SETTINGS;
@@ -46,6 +49,7 @@ export async function loadListenData(client: SupabaseClient): Promise<ListenData
     deliveryAt: briefing.value.deliveryAt,
     empty: briefing.value.items.length === 0,
     feedsOn,
+    answersToday: usageRead.error ? null : ((usageRead.data ?? []) as { answers: number }[]),
   };
 }
 

@@ -28,7 +28,7 @@ const audioState = (page: Page) =>
 const current = (page: Page) => page.getByTestId("current-sentence");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
-async function seedBriefing(page: Page) {
+async function seedBriefing(page: Page, options: { answersUsedToday?: number } = {}) {
   expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
   const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
     data: { email: E2E_USER.email, password: E2E_USER.password },
@@ -51,6 +51,8 @@ async function seedBriefing(page: Page) {
         { newsletter_id: "aaaaaaaa-0000-4000-8000-000000000001", summary_text: "Larkspur Robotics raised 40 million dollars. Fernhill Capital led it. The company builds warehouse robots and plans to hire sixty engineers next year." },
         { newsletter_id: "aaaaaaaa-0000-4000-8000-000000000002", summary_text: "The harbor ferry adds two evening trips. They start in March. Fares stay the same, and the new boats run every forty minutes after six." },
       ],
+      answer_usage:
+        options.answersUsedToday === undefined ? [] : [{ day: new Date().toISOString().slice(0, 10), answers: options.answersUsedToday }],
     },
   });
   expect(r.ok()).toBe(true);
@@ -78,9 +80,9 @@ async function checkScreen(page: Page, label: string) {
   expect(watermelon, `${label}: watermelon controls`).toBe(1);
 }
 
-async function open(page: Page) {
+async function open(page: Page, options: { answersUsedToday?: number } = {}) {
   await page.addInitScript(installProbe);
-  await seedBriefing(page);
+  await seedBriefing(page, options);
   await signIn(page, "/listen");
   await expect(page).toHaveURL(/\/listen$/);
   await expect(button(page, "Play")).toBeEnabled({ timeout: 30_000 });
@@ -364,6 +366,16 @@ test("a first question while the listening model downloads shows its progress, t
   await expect(loading.getByRole("progressbar")).toHaveAttribute("aria-valuenow", /^\d+$/);
   // Then it is answered as usual.
   await expect(page.getByTestId("player-status")).toContainText("Source: The Invented Ledger.", { timeout: 15_000 });
+});
+
+test("with today's answers used up, Ask says so at once, without opening the mic", async ({ page }) => {
+  await open(page, { answersUsedToday: 10 });
+  await play(page);
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.getByTestId("player-status")).toHaveText("You have used today's answers. They reset at midnight UTC.");
+  const result = await probe(page);
+  expect(result.micOpens).toBe(0);
+  await expect(page.getByTestId("loading-screen")).toHaveCount(0);
 });
 
 async function seedEmpty(page: Page, feeds: { id: string; title: string; feed_url: string }[]) {

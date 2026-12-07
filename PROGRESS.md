@@ -1,5 +1,5 @@
 ## Status
-Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 51) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 52) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -232,6 +232,13 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 52
+- Picked (Thalia said "merge it and continue the loop"; #74 merged at her word): with a cap of 10 a day she may use them up while testing, and then Ask still opened the mic, recorded, transcribed and only then said the day's answers were used. Same idea as run 51: say it up front. Branch `agent/phase3-limit-upfront` from `main`.
+- Tests first (both failed before the change): `lib/answer/availability.test.ts` (answers left = cap less the user's own count for today, never below 0; a failed read counts as none used, since the server still enforces the cap; the note's wording); `e2e/listen.e2e.ts` (with today's count at 10, Ask shows "You have used today's answers. They reset at midnight UTC." and the mic is never opened).
+- Built: `/listen` reads the user's own `answer_usage` row for today (RLS; one more small read) and passes the answers left to the player; the player counts down after each answer and sets 0 on a 429 from the server; at 0, Ask shows the note and does nothing else. The UI tests' fake REST API (`tests/supabase/fake-postgrest.mjs`) now holds `answer_usage` rows, seeded per test.
+- The server's own limit (run 47, `answer_take`) is unchanged and still decides; this only saves a pointless recording.
+- Checks (local): typecheck, lint, secret scan (0) pass; unit and script tests 1073/1073; Listen and home UI tests 15/15.
+- New packages: none. Paid dependency: none. Secret: none. Table: none (reads the existing `answer_usage`).
 ### 2026-12-07 run 51
 - Picked (Thalia said "merge it and continue the loop"; #73 merged at her word): with no `ANTHROPIC_API_KEY` yet (or `MAX_ANSWERS_PER_DAY=0`), Ask still opened the mic, recorded, downloaded the listening model (about 154 MB) and transcribed, and only then said "Answers are not set up on this server yet." Branch `agent/phase3-answers-off` from `main`.
 - Test first (failed before: the module did not exist): `lib/answer/availability.test.ts`: on with a key and a cap above 0; not set up with no key or a blank one; turned off with a cap of 0; on for the UI tests' stand-in, never on Vercel; the note for each.

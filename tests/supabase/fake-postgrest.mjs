@@ -15,9 +15,11 @@
 //   * GET  /rest/v1/newsletters, /rest/v1/summaries   the signed-in user's own rows (as RLS
 //                                      would allow), with select, `<col>=gte.<value>`, order
 //                                      and limit, as lib/briefing/load.ts reads them
+//   * GET  /rest/v1/answer_usage       the signed-in user's own daily answer counts (as RLS
+//                                      would allow), with `<col>=eq.<value>`
 //   * any other GET /rest/v1/<table>   [] for a signed-in user (no database here)
 // Test controls (not part of Supabase): POST /__e2e/reset, POST /__e2e/exhaust-rate-limit,
-// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries }: invented rows for
+// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, answer_usage }: invented rows for
 // one user), GET /__e2e/state. The SQL these stand in for is tested on real Postgres in tests/db/.
 
 import { randomUUID } from "node:crypto";
@@ -37,6 +39,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
   let newsletters = []; // { id, user_id, feed_id, sender_name, sender_address, subject, partial, received_at, created_at }
   let summaries = []; // { newsletter_id, user_id, length, summary_text, created_at }
   let renderLog = []; // { id, user_id, delivery_at, voice, speed, chars, ..., device_class, created_at }
+  let answerUsage = []; // { user_id, day, answers }
   let exhausted = false;
   const calls = [];
 
@@ -47,6 +50,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     newsletters = [];
     summaries = [];
     renderLog = [];
+    answerUsage = [];
     exhausted = false;
     calls.length = 0;
   };
@@ -124,6 +128,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
         newsletters.push({ id: randomUUID(), feed_id: null, sender_name: null, sender_address: "news@invented.example", subject: "", partial: false, created_at: now, ...n, user_id });
       }
       for (const x of body.summaries ?? []) summaries.push({ length: "brief", created_at: now, ...x, user_id });
+      for (const u of body.answer_usage ?? []) answerUsage.push({ ...u, user_id });
       return json(200, { ok: true });
     }
     if (url.pathname === "/__e2e/state" && request.method === "GET") {
@@ -170,6 +175,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       }
       if (url.pathname === "/rest/v1/newsletters") return json(200, query(newsletters, url, userId));
       if (url.pathname === "/rest/v1/summaries") return json(200, query(summaries, url, userId));
+      if (url.pathname === "/rest/v1/answer_usage") return json(200, query(answerUsage, url, userId));
       return json(200, []);
     }
     return json(405, { message: "not supported by the fake" });

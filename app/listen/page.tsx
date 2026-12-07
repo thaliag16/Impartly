@@ -4,7 +4,8 @@
 // worker, stored in Cache Storage) and plays it (./player-view.tsx).
 
 import { redirect } from "next/navigation";
-import { answersAvailability } from "../../lib/answer/availability";
+import { answersAvailability, answersLeftToday } from "../../lib/answer/availability";
+import { answersPerDayFromEnv } from "../../lib/answer/prompt";
 import { createComponentClient, getComponentUser } from "../../lib/supabase/server";
 import { briefNowAction } from "../newsletters/actions";
 import { logRenderAction } from "./actions";
@@ -42,6 +43,7 @@ export default async function ListenPage() {
       emptyOffer={data.empty ? (data.feedsOn > 0 ? "brief" : "pick") : null}
       briefNow={briefNowAction}
       answers={answersAvailability(process.env)}
+      answersLeft={answersLeftToday(answersPerDayFromEnv(process.env.MAX_ANSWERS_PER_DAY), data.answersToday)}
     />
   );
 }
