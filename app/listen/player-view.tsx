@@ -43,6 +43,8 @@ import {
 import type { BriefingScript } from "../../lib/briefing/script";
 import { VOICE_LABELS } from "../../lib/briefing/settings";
 import { createWorkerRenderer } from "../../lib/briefing/worker-renderer";
+import type { LoadingStage } from "../../lib/ui/loading";
+import { LoadingScreen } from "../ui/loading-screen";
 import type { BriefingVoice } from "../../lib/speech/pins";
 import { buildCue } from "../spike/tone";
 
@@ -78,6 +80,13 @@ const PrevIcon = () => <Icon w={8} h={7} cells={[[0, 0, 1, 7], [5, 0, 1, 7], [4,
 const NextIcon = () => <Icon w={8} h={7} cells={[[7, 0, 1, 7], [2, 0, 1, 7], [3, 1, 1, 5], [4, 2, 1, 3], [5, 3, 1, 1], [0, 0, 1, 7], [1, 1, 1, 5]]} />;
 const MicIcon = () => <Icon w={5} h={7} cells={[[1, 0, 3, 4], [0, 3, 1, 1], [4, 3, 1, 1], [1, 4, 3, 1], [2, 5, 1, 1], [1, 6, 3, 1]]} />;
 
+// UI tests only (stand-in renderer): ?renderDelayMs= slows each sentence so the loading
+// screen can be seen. Bounded to 0..2000 ms; ignored with the real renderer.
+function fakeDelayMs(): number {
+  const raw = Number(new URLSearchParams(location.search).get("renderDelayMs"));
+  return Number.isFinite(raw) && raw > 0 ? Math.min(raw, 2000) : 5;
+}
+
 export function PlayerView({
   script,
   voice,
@@ -108,6 +117,8 @@ export function PlayerView({
   const [listening, setListening] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [budget, setBudget] = useState<BudgetState>("pending");
+  // What the loading screen shows; null once the audio is ready or failed.
+  const [loading, setLoading] = useState<LoadingStage | null>({ kind: "audio", done: 0, total: script.sentences.length });
 
   // Render what is missing, build the queue, and attach the player.
   useEffect(() => {
@@ -121,7 +132,7 @@ export function PlayerView({
       let render: RenderSentence;
       let renderPath: LoggedRenderPath;
       if (fakeRenderer) {
-        render = createFakeRenderer({ delayMs: 5 }).render;
+        render = createFakeRenderer({ delayMs: fakeDelayMs() }).render;
         renderPath = "stand-in";
       } else {
         // The graphics chip when there is one, else 8-bit WASM with 4 threads (1 when not
@@ -133,7 +144,14 @@ export function PlayerView({
         const ready = await prepareRenderer({
           paths: fallbackPaths(first, isolated),
           create: (path) => {
-            const renderer = createWorkerRenderer(renderPathOptions(path));
+            const renderer = createWorkerRenderer({
+              ...renderPathOptions(path),
+              onEvent: (event) => {
+                if (event.type === "progress" && event.stage === "model" && !abort.signal.aborted) {
+                  setLoading({ kind: "model", percent: event.percent });
+                }
+              },
+            });
             disposeRenderer = () => renderer.dispose();
             return renderer;
           },
@@ -152,7 +170,10 @@ export function PlayerView({
         render,
         subtle,
         signal: abort.signal,
-        onProgress: (done, total) => setPhase({ kind: "preparing", done, total }),
+        onProgress: (done, total) => {
+          setPhase({ kind: "preparing", done, total });
+          setLoading({ kind: "audio", done, total });
+        },
       });
       disposeRenderer();
       // One row in the render cost log per render that rendered something. In the
@@ -191,9 +212,11 @@ export function PlayerView({
       playerRef.current = player;
       setState(player.state());
       setPhase({ kind: "ready" });
+      setLoading(null);
     })().catch((error: unknown) => {
       if (abort.signal.aborted) return;
       const stage = (error as { stage?: string }).stage;
+      setLoading(null);
       setPhase({
         kind: "error",
         message: `Could not prepare the audio${stage ? ` (${stage})` : ""}. Reload the page to try again.`,
@@ -334,7 +357,8 @@ export function PlayerView({
   const controlsOff = !ready || isListening;
 
   return (
-    <main className="px-page px-player" data-render-budget={budget}>
+    <main className="px-page px-player" data-render-budget={budget} aria-busy={loading ? true : undefined}>
+      {loading ? <LoadingScreen stage={loading} /> : null}
       <header className="px-header">
         <Link href="/" className="px-btn px-btn-quiet px-square" aria-label="Back to home">
           <BackIcon />
