@@ -55,11 +55,14 @@ export function Picker({
   catalog,
   actions,
   listUnavailable,
+  freeLimit = null,
 }: {
   feeds: FeedRow[];
   catalog: CatalogPick[];
   actions: PickerActions;
   listUnavailable: boolean;
+  /** Most newsletters on at once on the free plan; null on paid (run 53). */
+  freeLimit?: number | null;
 }) {
   const inputId = useId();
   const hintId = useId();
@@ -314,6 +317,11 @@ export function Picker({
         <h2 id={`${inputId}-mine`} className="px-h2">
           Your newsletters
         </h2>
+        {freeLimit != null && !listUnavailable ? (
+          <p className="px-label px-muted" data-testid="plan-line">
+            Free plan: up to {freeLimit} newsletters. {feeds.filter((f) => f.included).length} of {freeLimit} on.
+          </p>
+        ) : null}
         {listUnavailable ? (
           <p className="px-alert" role="alert">
             Your list could not be loaded right now. Please reload the page.

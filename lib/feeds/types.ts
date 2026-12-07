@@ -2,6 +2,9 @@
 // only (no URLs the browser could be steered by except the feed's own site and feed
 // address, shown as text and a link). Safe to import from client components.
 
+/** Newsletters on at once on the free plan; private.feed_limit in the account_tiers migration. */
+export const FREE_FEED_LIMIT = 3;
+
 export type PickerError =
   | "signed_out"
   | "invalid_input"
@@ -14,6 +17,7 @@ export type PickerError =
   | "blocked"
   | "unreachable"
   | "rate_limited"
+  | "free_limit"
   | "failed";
 
 export interface FeedPreview {
@@ -79,6 +83,7 @@ export const ERROR_MESSAGES: Record<PickerError | "not_yours", string> = {
   blocked: "That address is not a public website, so Impartly won't fetch it.",
   unreachable: "That site could not be reached. Please check the address or try again later.",
   rate_limited: "That's a lot of lookups in a few minutes. Please wait a little and try again.",
+  free_limit: "The free plan includes up to 3 newsletters. Switch one off to add another.",
   failed: "Something went wrong. Please try again.",
   not_yours: "That newsletter is no longer in your list.",
 };

@@ -1,5 +1,5 @@
 ## Status
-Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 51) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 53) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -27,6 +27,15 @@ The two items CI can prove are ticked above. The latency item and "Answers are g
 6. **What to send me.** For each question: roughly how long from when you stopped talking to the first word of the answer (the target is under 5 seconds), whether it heard you right, and whether the answer was right and useful. Anything that sounded wrong.
 7. **The 20-question latency run** (optional, about $1 or less): add the `ANTHROPIC_API_KEY` repository secret, then Actions > "Answer latency" > Run workflow. It measures the < 5 s item on the real model.
 8. Then keep using it, and tick "Answers are good enough that I keep asking questions" in GOAL.md when they are.
+
+### Tiers and reports (Thalia, 2026-12-07)
+Her words: "for the free tier lets have the user be able to run one audio report with 2-3 sources. for other tiers lets have them run different reports with any different sources". Her choices the same day: the tier is set by hand in Supabase (no payments yet, no new paid dependency); free is **one report, up to 3 newsletters**; **one paid tier, no limits** (any number of reports, any sources in each); on paid, **each report has its own delivery time**; voice and speed stay one setting per person. This is outside GOAL.md's phases (Thalia's call; GOAL.md is hers to edit). Plan, one run each:
+1. Run 53: tiers and the free limit. An `account_tiers` table (RLS, read own, set by hand; no row means free), and the free limit of 3 switched-on newsletters enforced inside the server-only `feeds_subscribe` and `feeds_set_included`; the picker says "Free plan: up to 3 newsletters".
+2. Run 54: reports. A `reports` table (name, delivery time, timezone) and which newsletters each holds; every existing user gets one report with their switched-on newsletters and their current delivery time. Free: one report (enforced in SQL).
+3. Run 55: the scheduled pull per report (each report pulled and summarized for its own delivery time).
+4. Run 56: the briefing per report (`/listen` plays one report; a choice when there are several).
+5. Run 57: managing reports on the paid tier (create, rename, pick its newsletters and its delivery time).
+6. Run 58: home and navigation for several reports; mail senders (optional Gmail) counted toward the free limit.
 
 ### Phase 2 tracking
 Agent-checkable (GOAL.md Phase 2)
@@ -173,6 +182,7 @@ Searches, not tokens, dominate on the small model. Answering from the newsletter
 **Questions for Thalia before Phase 3 starts:** (1) Which model for answers (cost table above; I'd start with the smallest and check quality on the 20 test questions). (2) Is a spoken "Let me check" filler acceptable if the first answer audio misses 5 s? (3) Does `MAX_SEARCHES_PER_ANSWER=2` stay, or 1 to halve the worst-case cost? All three wait for her iPhone render numbers.
 
 ## Questions for Thalia
+- **Tiers migration applied, your account set to paid (2026-12-07, at your "Apply it").** Applied `20261207130000_account_tiers.sql` in the Supabase SQL editor (byte-checked against the file); checked: RLS on, 1 policy, `feeds_subscribe` callable by the server role only and calling the limit check. The project has one account (yours, 2 newsletters on), now `paid` with no limit. To give someone else paid later: `insert into public.account_tiers (user_id, tier) values ('<user id>', 'paid') on conflict (user_id) do update set tier = excluded.tier, updated_at = now();`
 - **Run the real answer latency measurement?** (run 42) It asks the answer model the 20 test questions once, at about $1 or less per run (estimate; see run 42). To run it: add the `ANTHROPIC_API_KEY` repository secret (Settings > Secrets and variables > Actions), then Actions > "Answer latency" > Run workflow. Nothing runs or spends until you do both.
 - **Phase 3 answers: three choices set provisionally (run 38). New.** (1) Model: Claude Haiku 5.5, the cheapest (about $0.011 per answer with one search, about 170 answers a month in the $1.90 left; Sonnet 5.5 would be about 60). (2) `MAX_SEARCHES_PER_ANSWER` stays 2 (set 1 in Vercel to halve the worst case). (3) No spoken "Let me check" filler yet; it comes back as a question if the first answer audio misses 5 s on your iPhone. Say if you want any of these different.
 - **The loading screen (run 36) has no mockup of its own. New, look call, set provisionally.** It follows the Listening mockup: mocha green, a Silkscreen status row, an hourglass tile inside a dashed sage frame and a blush frame, a Pixelify title, a 10-block sand progress bar and one DM Sans line. The tile is blush, not watermelon as in Listening, because the loading screen has no action and watermelon marks the one main action. OK?
@@ -232,6 +242,12 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 53
+- Picked: Thalia's tiers request (see "Tiers and reports"), step 1 of 6. Branch `agent/tiers-free-limit` from `main` (run 52, PR #75, is still open; the two touch the same fake server file and will need a small merge).
+- Test first (failed before: no table, no limit): `tests/db/account-tiers.test.ts` on real Postgres: free (no row or 'free') allows 3 switched-on newsletters and refuses a 4th with IMP01; picking one already on again is not a 4th; switching one off makes room; paid has no limit; 8 adds at once on separate connections never pass 3; users read only their own tier and cannot set it; only 'free' and 'paid'. `tests/db/rls.test.ts` gains `account_tiers`. Picker unit tests: IMP01 becomes "The free plan includes up to 3 newsletters. Switch one off to add another." for add and for switching on. Newsletters UI tests: the free plan line ("3 of 3 on"), the refusal, switching one off then on another; paid shows no line and has no limit.
+- Built: migration `20261207130000_account_tiers.sql` (table with RLS, read own, no API writes; `private.feed_limit`; `private.feeds_check_limit` under a per-user advisory lock; `feeds_subscribe` and `feeds_set_included` call it). **Not applied to Supabase**; see Questions. `/newsletters` reads the tier and shows the plan line on free. The fake server mirrors the limit.
+- Checks (local): typecheck, lint, secret scan (0) pass; unit, script and DB tests 1369/1369; UI tests 56/57, the one failure is the known macOS-only keyboard select test in `settings.e2e.ts` (passes on Linux CI).
+- New packages: none. Paid dependency: none. Secret: none. Table: `account_tiers`, RLS on.
 ### 2026-12-07 run 51
 - Picked (Thalia said "merge it and continue the loop"; #73 merged at her word): with no `ANTHROPIC_API_KEY` yet (or `MAX_ANSWERS_PER_DAY=0`), Ask still opened the mic, recorded, downloaded the listening model (about 154 MB) and transcribed, and only then said "Answers are not set up on this server yet." Branch `agent/phase3-answers-off` from `main`.
 - Test first (failed before: the module did not exist): `lib/answer/availability.test.ts`: on with a key and a cap above 0; not set up with no key or a blank one; turned off with a cap of 0; on for the UI tests' stand-in, never on Vercel; the note for each.

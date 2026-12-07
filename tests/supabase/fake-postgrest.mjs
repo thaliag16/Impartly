@@ -15,9 +15,12 @@
 //   * GET  /rest/v1/newsletters, /rest/v1/summaries   the signed-in user's own rows (as RLS
 //                                      would allow), with select, `<col>=gte.<value>`, order
 //                                      and limit, as lib/briefing/load.ts reads them
+//   * GET  /rest/v1/account_tiers      the signed-in user's own tier row (no row: free); the
+//                                      free limit of 3 is applied in feeds_subscribe and
+//                                      feeds_set_included, refused with code IMP01 like the SQL
 //   * any other GET /rest/v1/<table>   [] for a signed-in user (no database here)
 // Test controls (not part of Supabase): POST /__e2e/reset, POST /__e2e/exhaust-rate-limit,
-// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries }: invented rows for
+// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier }: invented rows for
 // one user), GET /__e2e/state. The SQL these stand in for is tested on real Postgres in tests/db/.
 
 import { randomUUID } from "node:crypto";
@@ -37,6 +40,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
   let newsletters = []; // { id, user_id, feed_id, sender_name, sender_address, subject, partial, received_at, created_at }
   let summaries = []; // { newsletter_id, user_id, length, summary_text, created_at }
   let renderLog = []; // { id, user_id, delivery_at, voice, speed, chars, ..., device_class, created_at }
+  let tiers = []; // { user_id, tier }: no row means free (run 53)
   let exhausted = false;
   const calls = [];
 
@@ -47,9 +51,18 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     newsletters = [];
     summaries = [];
     renderLog = [];
+    tiers = [];
     exhausted = false;
     calls.length = 0;
   };
+
+  // The free plan's limit, as private.feeds_check_limit raises it (tested on real Postgres
+  // in tests/db/account-tiers.test.ts): 3 switched-on newsletters unless the tier is paid.
+  function checkFeedLimit(userId, isSelf) {
+    if (tiers.some((t) => t.user_id === userId && t.tier === "paid")) return;
+    const on = feeds.filter((f) => f.user_id === userId && f.included && !isSelf(f)).length;
+    if (on >= 3) throw Object.assign(new Error("the free plan includes up to 3 newsletters"), { pgCode: "IMP01" });
+  }
 
   const rpc = {
     feeds_discovery_take({ p_user_id, p_limit, p_window_seconds }) {
@@ -62,6 +75,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       return true;
     },
     feeds_subscribe({ p_user_id, p_feed_url, p_feed_format, p_title, p_homepage_url, p_catalog_id }) {
+      checkFeedLimit(p_user_id, (f) => f.feed_url === p_feed_url);
       const existing = feeds.find((f) => f.user_id === p_user_id && f.feed_url === p_feed_url);
       if (existing) {
         existing.included = true;
@@ -86,6 +100,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     feeds_set_included({ p_user_id, p_feed_id, p_included }) {
       const f = feeds.find((x) => x.id === p_feed_id && x.user_id === p_user_id);
       if (!f) return false;
+      if (p_included) checkFeedLimit(p_user_id, (x) => x.id === p_feed_id);
       f.included = p_included;
       return true;
     },
@@ -124,6 +139,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
         newsletters.push({ id: randomUUID(), feed_id: null, sender_name: null, sender_address: "news@invented.example", subject: "", partial: false, created_at: now, ...n, user_id });
       }
       for (const x of body.summaries ?? []) summaries.push({ length: "brief", created_at: now, ...x, user_id });
+      if (body.tier) tiers.push({ user_id, tier: body.tier });
       return json(200, { ok: true });
     }
     if (url.pathname === "/__e2e/state" && request.method === "GET") {
@@ -142,7 +158,13 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       if (!fn) return json(404, { code: "PGRST202", message: "function not found" });
       const args = await request.json().catch(() => ({}));
       calls.push({ fn: rpcMatch[1], args });
-      return json(200, fn(args));
+      try {
+        return json(200, fn(args));
+      } catch (error) {
+        // A raised SQL error, as PostgREST reports it (code is the SQLSTATE).
+        if (error && typeof error.pgCode === "string") return json(400, { code: error.pgCode, message: error.message });
+        throw error;
+      }
     }
 
     if (url.pathname === "/rest/v1/user_settings") {
@@ -170,6 +192,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       }
       if (url.pathname === "/rest/v1/newsletters") return json(200, query(newsletters, url, userId));
       if (url.pathname === "/rest/v1/summaries") return json(200, query(summaries, url, userId));
+      if (url.pathname === "/rest/v1/account_tiers") return json(200, query(tiers, url, userId));
       return json(200, []);
     }
     return json(405, { message: "not supported by the fake" });
