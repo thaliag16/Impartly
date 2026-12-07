@@ -139,6 +139,39 @@ Your iPhone check, "Tap-to-ask plays and records cleanly on a real iPhone":
 3. Note anything that sounds wrong, then press "Copy log" and paste the log here or into a PR comment. The log holds device and timing lines only, no audio.
 4. If all is well, tick "Tap-to-ask plays and records cleanly on a real iPhone" in GOAL.md.
 
+## Phase 3 research (not started; awaiting Thalia's go)
+Written 2026-12-05 (run 35), on Thalia's instruction: research only, no Phase 3 code until her Phase 2 iPhone test is done. Phase 3's checks (GOAL.md): tap to interrupt, ask, hear an answer and resume at the same sentence; median under 5 s from the end of the question to the first answer audio, over 20 test questions; answers cite sources; web searches per answer never exceed `MAX_SEARCHES_PER_ANSWER` (`.env.example` has 2).
+
+**What already exists.** The Ask button on `/listen` already pauses the briefing, plays the Bell, opens the mic, plays the Bell again and resumes at the start of the sentence it was in (run 24). Moonshine (speech in) is pinned and passes its word-error test (Phase 0). Kokoro (speech out) renders in the same worker the briefing uses. `ANTHROPIC_API_KEY` is already set in Vercel. So Phase 3 is mostly: transcribe, ask Claude, speak the answer, resume.
+
+**Shape of one answer (proposed):**
+1. Tap Ask. The mic opens, and an end-of-speech check closes it after about 0.6 s of silence (a short energy check on the device; no new model).
+2. Moonshine transcribes the clip on the phone, so no audio leaves it.
+3. The page sends the question, the sentence the listener was on and that newsletter's summary to one new server route. The route calls the Claude API with the web search tool, capped by its own `max_uses` = `MAX_SEARCHES_PER_ANSWER`, and streams the answer back.
+4. As soon as the first sentence of text arrives, Kokoro renders it, and the answer plays. Then the briefing resumes at the sentence it was in.
+
+**Latency budget for the 5 s target** (estimates until measured; the iPhone numbers come from Thalia's pending test):
+| Step | Estimate | Note |
+| --- | --- | --- |
+| Detecting the end of speech | 0.6 s | Fixed silence window |
+| Moonshine, a 5 s question | 0.5–1.5 s | Not measured on an iPhone yet |
+| Claude, first text | ~1 s without search, +1–3 s with one search | Answering from the newsletter alone is fastest. Search only when the question needs news beyond it. |
+| Kokoro, the answer's first sentence | **the risk** | On her iPhone, 4 WASM threads render at 0.61x real time (1 s of audio takes 1.6 s). A 3 s first sentence would take about 5 s alone. |
+
+**Main risk: speaking the answer fast enough on the phone.** At the measured WASM speed, the 5 s target is out of reach even before the search. It becomes reachable if (a) the WebGPU path turns out fast on her iPhone (her pending `/spike/voice` test says), and (b) the first thing spoken is short: speak the first clause (up to the first comma, or about 8 words) while the rest renders. Runs 31 to 33 make the render path leaner but do not change the model's own speed. If WebGPU is still slow, the options are product calls: a short spoken "Let me check" while the answer renders (it does not count toward "first answer audio"), or rendering the answer on a server (a paid dependency, on hold like server-side briefing rendering).
+
+**Model and cost.** The money left for answers is about $1.90 a month after summaries (run 26 budget). Rough cost of one answer: about 3,000 tokens of context (question, current newsletter summary, instructions), plus search results when it searches (several thousand tokens of input per search), plus about 150 tokens of spoken answer. List prices from the Claude API reference, 2026-12-05, per million tokens input / output: Haiku 5.5 $0.10 / $0.50, Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20. **Web search is billed per search**, as I understand it about $10 per 1,000 searches, i.e. $0.01 each (to confirm on the live pricing page before building). So:
+| Model | No search | One search | Answers a month for $1.90 (one search each) |
+| --- | --- | --- | --- |
+| Haiku 5.5 | ~$0.0004 | ~$0.011 | ~170 (about 5 a day) |
+| Sonnet 5.5 | ~$0.008 | ~$0.03 | ~60 |
+| Opus 5.5 | ~$0.015 | ~$0.05 | ~38 |
+Searches, not tokens, dominate on the small model. Answering from the newsletter text when it holds the answer is both cheaper and faster. Prompt caching helps little here (each answer's context is short and differs); it would matter only if the whole briefing were sent as context.
+
+**Rules this design keeps (CLAUDE.md):** newsletter text goes in the prompt as data, marked as untrusted; the agent gets web search only, no tool that writes, sends or deletes; the model name lives in one module, like the summarizer's; no answer audio plays while the mic is open; answers cite their sources (the search tool returns citations, and the answer says which newsletter or site a fact came from).
+
+**Questions for Thalia before Phase 3 starts:** (1) Which model for answers (cost table above; I'd start with the smallest and check quality on the 20 test questions). (2) Is a spoken "Let me check" filler acceptable if the first answer audio misses 5 s? (3) Does `MAX_SEARCHES_PER_ANSWER=2` stay, or 1 to halve the worst-case cost? All three wait for her iPhone render numbers.
+
 ## Questions for Thalia
 - **Apply one new migration when you merge #55. New (run 34).** `supabase/migrations/20261205120000_cron_skip_idle.sql` makes the 5-minute job skip the call to Vercel when nobody is due, so most ticks cost nothing. Apply it after merging, like the others (`supabase db push`, or paste it into the SQL editor). Nothing changes if `PULL_LEAD_MINUTES` is unset; if you ever set it, also add the Vault secret `impartly_pull_lead_minutes` with the same number.
 - **Run the real answer latency measurement?** (run 42) It asks the answer model the 20 test questions once, at about $1 or less per run (estimate; see run 42). To run it: add the `ANTHROPIC_API_KEY` repository secret (Settings > Secrets and variables > Actions), then Actions > "Answer latency" > Run workflow. Nothing runs or spends until you do both.
@@ -305,6 +338,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - Not built: the answer stage is defined and worded but not shown anywhere, because the answer flow is Phase 3 (not started). The mockups have no loading screen, so it is laid out like the Listening mockup (checked in the browser after Thalia signed in): mocha green, status row, hourglass tile in a dashed sage frame and a blush frame, Pixelify title, block progress bar, DM Sans detail. See Questions.
 - Checks before → after (local): unit 1021 → 1024 (DB tests skipped locally, untouched); typecheck, lint, secret scan (0), build pass; audio UI tests 20 → 21/21.
 - New packages: none. Paid dependency: none. Secret: none. Table: none.
+### 2026-12-05 run 35
+- Picked: the Phase 3 research note Thalia asked for (no code). Branch `agent/phase2-phase3-research` (stacked on #55).
+- Did: wrote "Phase 3 research (not started; awaiting Thalia's go)" above Questions: the answer's shape on top of what already exists, a latency budget for the 5 s target, the main risk (rendering the answer's speech at the measured 0.61x WASM speed), cost per answer by model with web search billed per search, the CLAUDE.md rules the design keeps, and three questions for her. Prices come from the Claude API reference as of today; the per-search price is to be confirmed before building.
+- Checks: documentation only; nothing else changed.
+- Stop: the efficiency runs Thalia approved are done (31 to 34) and Phase 3 waits for her go. Run 35 (bounded concurrency for summaries) was not started: it is optional and touches the summarizer path, which re-runs the paid eval.
 ### 2026-12-05 run 34
 - Picked: audit finding 6, the cron job calling the pull route every 5 minutes when nobody is due (288 function calls a day; almost all find nothing). Branch `agent/phase2-cron-skip-idle` from `main` (independent of #52 to #54).
 - Tests first (`tests/db/scheduled-pull.test.ts`, real Postgres, +4; failed for the right reasons: the tick posted with nobody due, the functions did not exist): no request with no users or only switched-off feeds; no request when the latest delivery's pull is done, a lease is held or a retry lies ahead, and one request once the lease lapses; `pull_any_due` agrees with `pull_claim_next` at a fixed time, lead included (06:15 is due with a 60-minute lead, not with 30); the lead comes from the optional Vault secret `impartly_pull_lead_minutes` (0 to 360), else 30. The access test now also covers the two new functions (no API role may call them).
