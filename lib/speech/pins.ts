@@ -43,3 +43,12 @@ export const KOKORO_PINNED_FILES: readonly PinnedFile[] = Object.freeze([
     sha256: KOKORO_VOICE_SHA256[voice],
   })),
 ]);
+
+const MOONSHINE = modelPins.moonshine;
+
+/** Every Moonshine file the browser's speech-to-text worker may fetch (lib/speech/stt.worker.ts). */
+export const MOONSHINE_PINNED_FILES: readonly PinnedFile[] = Object.freeze(
+  (MOONSHINE.files as { path: string; sha256?: string }[])
+    .filter((file): file is { path: string; sha256: string } => isSha256(file.sha256))
+    .map((file) => ({ repo: MOONSHINE.repo, revision: MOONSHINE.revision, path: file.path, sha256: file.sha256 })),
+);
