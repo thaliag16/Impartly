@@ -337,6 +337,35 @@ test("Ask stops listening about 0.6 s after the question ends, speaks the answer
   await expect(current(page)).toHaveText(before!);
 });
 
+test("a first question while the listening model downloads shows its progress, then is answered", async ({ page }) => {
+  // The stand-in transcriber takes 4 s to "download" here (longer than the question).
+  await page.addInitScript(() => {
+    (window as unknown as { __impartlyFakeSttLoadMs?: number }).__impartlyFakeSttLoadMs = 4_000;
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 220;
+      gain.gain.value = 0.3;
+      gain.gain.setValueAtTime(0, ctx.currentTime + 1.2);
+      const out = ctx.createMediaStreamDestination();
+      osc.connect(gain).connect(out);
+      osc.start();
+      return out.stream;
+    };
+  });
+  await open(page);
+  await play(page);
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.locator("main")).toHaveAttribute("data-ask-end", "done", { timeout: 8_000 });
+  const loading = page.getByTestId("loading-screen");
+  await expect(loading).toContainText("Getting ready to listen");
+  await expect(loading).toContainText(/Downloading the listening model, \d+%\. This happens once/);
+  await expect(loading.getByRole("progressbar")).toHaveAttribute("aria-valuenow", /^\d+$/);
+  // Then it is answered as usual.
+  await expect(page.getByTestId("player-status")).toContainText("Source: The Invented Ledger.", { timeout: 15_000 });
+});
+
 async function seedEmpty(page: Page, feeds: { id: string; title: string; feed_url: string }[]) {
   expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
   const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {

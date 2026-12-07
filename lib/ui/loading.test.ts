@@ -17,6 +17,24 @@ describe("loadingCopy: what the loading screen says at each stage", () => {
     expect(loadingCopy({ kind: "model", percent: Number.NaN }).percent).toBeNull();
   });
 
+  it("a first question while the listening model still downloads: its percent, said honestly", () => {
+    expect(loadingCopy({ kind: "answer", step: "transcribing", percent: 37.6 })).toEqual({
+      label: "Your question",
+      title: "Getting ready to listen",
+      detail: "Downloading the listening model, 38%. This happens once; after that it lives on your phone.",
+      percent: 38,
+    });
+    // Once the model is in, or with no number yet, it is the usual open-ended step.
+    expect(loadingCopy({ kind: "answer", step: "transcribing" })).toEqual({
+      label: "Your question",
+      title: "Catching that",
+      detail: "Turning your question into text.",
+      percent: null,
+    });
+    // Only transcribing waits on that download; the other steps never show a percent.
+    expect(loadingCopy({ kind: "answer", step: "searching", percent: 50 }).percent).toBeNull();
+  });
+
   it("the briefing's audio: sentences done of total, as a percent", () => {
     expect(loadingCopy({ kind: "audio", done: 3, total: 12 })).toEqual({
       label: "Audio",

@@ -205,6 +205,8 @@ export function PlayerView({
   useEffect(() => () => askAbort.current?.abort(), []);
   // Speech to text on the phone (Moonshine in a worker), started on the first Ask.
   const transcriber = useRef<WorkerTranscriber | null>(null);
+  // Its download on the first Ask (run 50): the last percent, and whether it is in.
+  const sttDownload = useRef<{ percent: number | undefined; ready: boolean }>({ percent: undefined, ready: false });
   useEffect(
     () => () => {
       void transcriber.current?.dispose();
@@ -398,9 +400,24 @@ export function PlayerView({
     // Made inside the tap: iOS only lets an AudioContext start from a user gesture.
     const context = new AudioContext();
     // The speech-to-text model loads while the question is spoken (a no-op once loaded).
-    transcriber.current ??= fakeRenderer ? createFakeTranscriber() : createWorkerTranscriber();
+    if (!transcriber.current) {
+      // While a question waits on the download, the loading screen shows its percent.
+      const onProgress = (percent: number | undefined) => {
+        sttDownload.current.percent = percent;
+        setLoading((now) =>
+          now?.kind === "answer" && now.step === "transcribing" && !sttDownload.current.ready ? { ...now, percent } : now,
+        );
+      };
+      transcriber.current = fakeRenderer ? createFakeTranscriber({ onProgress }) : createWorkerTranscriber({ onProgress });
+    }
     const stt = transcriber.current;
-    void stt.load().catch(() => undefined); // a failure shows when transcribing
+    void stt
+      .load()
+      .then(() => {
+        sttDownload.current.ready = true;
+        setLoading((now) => (now?.kind === "answer" && now.step === "transcribing" ? { kind: "answer", step: "transcribing" } : now));
+      })
+      .catch(() => undefined); // a failure shows when transcribing
     // The answer's voice gets ready while the question is spoken too.
     if (!answerVoice.current) {
       if (fakeRenderer) {
@@ -450,7 +467,8 @@ export function PlayerView({
     let question = "";
     let heard = recorded.reason !== "no_speech";
     if (heard) {
-      setLoading({ kind: "answer", step: "transcribing" });
+      const download = sttDownload.current;
+      setLoading({ kind: "answer", step: "transcribing", percent: download.ready ? undefined : download.percent });
       try {
         question = (await stt.transcribe(recorded.samples, recorded.sampleRate)).trim();
       } catch {

@@ -2,18 +2,20 @@
 //
 //   * model:  the Kokoro voice model is loading (download percent when the worker reports it).
 //   * audio:  the briefing's sentences are being rendered (done of total).
-//   * answer: a spoken question is being answered (Phase 3; the steps are named here so
-//             the screen is ready, and /listen uses it once answers exist).
+//   * answer: a spoken question is being answered. On the first question the listening
+//             (speech-to-text) model may still be downloading; transcribing then carries
+//             its percent (run 50).
 //
 // Pure, so it is unit tested (loading.test.ts). A percent is shown only when it is real:
-// the answer steps have none, so the screen shows an open-ended animation instead.
+// the answer steps have none (except that download), so the screen shows an open-ended
+// animation instead.
 
 export type AnswerStep = "transcribing" | "searching" | "speaking";
 
 export type LoadingStage =
   | { kind: "model"; percent?: number }
   | { kind: "audio"; done: number; total: number }
-  | { kind: "answer"; step: AnswerStep };
+  | { kind: "answer"; step: AnswerStep; percent?: number };
 
 export interface LoadingCopy {
   /** Small label above the title (Silkscreen). */
@@ -56,7 +58,17 @@ export function loadingCopy(stage: LoadingStage): LoadingCopy {
         detail: `${stage.done} of ${stage.total} sentence${stage.total === 1 ? "" : "s"} ready.`,
         percent: stage.total > 0 ? clampPercent((stage.done / stage.total) * 100) : null,
       };
-    case "answer":
+    case "answer": {
+      const percent = stage.step === "transcribing" ? clampPercent(stage.percent) : null;
+      if (percent !== null) {
+        return {
+          label: "Your question",
+          title: "Getting ready to listen",
+          detail: `Downloading the listening model, ${percent}%. This happens once; after that it lives on your phone.`,
+          percent,
+        };
+      }
       return { label: "Your question", ...ANSWER_COPY[stage.step], percent: null };
+    }
   }
 }
