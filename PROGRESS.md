@@ -128,7 +128,6 @@ Your iPhone check, "Tap-to-ask plays and records cleanly on a real iPhone":
 4. If all is well, tick "Tap-to-ask plays and records cleanly on a real iPhone" in GOAL.md.
 
 ## Questions for Thalia
-- **Apply the answer-cap migration. New (run 47).** Apply `supabase/migrations/20261207120000_answer_usage.sql` to the Supabase project (as with earlier migrations). Until it is applied, every spoken question gets "I could not answer that", because the server refuses to answer when it cannot count.
 - **Run the real answer latency measurement?** (run 42) It asks the answer model the 20 test questions once, at about $1 or less per run (estimate; see run 42). To run it: add the `ANTHROPIC_API_KEY` repository secret (Settings > Secrets and variables > Actions), then Actions > "Answer latency" > Run workflow. Nothing runs or spends until you do both.
 - **Phase 3 answers: three choices set provisionally (run 38). New.** (1) Model: Claude Haiku 5.5, the cheapest (about $0.011 per answer with one search, about 170 answers a month in the $1.90 left; Sonnet 5.5 would be about 60). (2) `MAX_SEARCHES_PER_ANSWER` stays 2 (set 1 in Vercel to halve the worst case). (3) No spoken "Let me check" filler yet; it comes back as a question if the first answer audio misses 5 s on your iPhone. Say if you want any of these different.
 - **The loading screen (run 36) has no mockup of its own. New, look call, set provisionally.** It follows the Listening mockup: mocha green, a Silkscreen status row, an hourglass tile inside a dashed sage frame and a blush frame, a Pixelify title, a 10-block sand progress bar and one DM Sans line. The tile is blush, not watermelon as in Listening, because the loading screen has no action and watermelon marks the one main action. OK?
@@ -156,6 +155,7 @@ Your iPhone check, "Tap-to-ask plays and records cleanly on a real iPhone":
 
 ## Decided
 - **Daily answer cap: 10 per user per day (UTC)** (Thalia, 2026-12-07: "Keep 10"). `MAX_ANSWERS_PER_DAY` defaults to 10; nothing to set in Vercel. Run 47, PR #70.
+- **Answer-cap migration applied** (Thalia, 2026-12-07: "apply", then "Run it"). `20261207120000_answer_usage.sql` was run in the Impartly project's SQL editor; the text matched the repo file byte for byte (2,565 bytes). Checked after: `answer_usage` exists with RLS on and 1 policy; `answer_take` runs for service_role only (not anon or authenticated); authenticated cannot insert.
 Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confirmed." and "Your defaults." Each item below was a provisional call; it now stands as set. The full reasoning is in the run logs.
 - **Model hashes (Kokoro and Moonshine):** confirmed by Thalia against Hugging Face on 2026-11-24. Kokoro `onnx-community/Kokoro-82M-v1.0-ONNX` at `1939ad2a8e416c0acfeecc08a694d14ef25f2231`; Moonshine `onnx-community/moonshine-base-ONNX` at `b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad` (Base, fp32 encoder, q4 decoder). Recorded in `scripts/model-pins.json`.
 - **Model source:** `onnx-community` conversions, the ones kokoro-js and Transformers.js load.
@@ -193,7 +193,7 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
   - `lib/answer/answer.test.ts`: `MAX_ANSWERS_PER_DAY` is a whole number held to 0..200, default 10. `lib/answer/speak.test.ts`: a 429 becomes the `daily_limit` error.
   - `tests/db/answer-usage.test.ts` on real Postgres: counts up to the cap and then refuses, users kept apart, a raised cap allows more, a cap of 0 counts nothing, a new UTC day starts again, 8 questions at once never pass a cap of 5, only the server can count, and users read only their own counts and cannot change them. `tests/db/rls.test.ts` now covers the new table.
 - Built: migration `20261207120000_answer_usage.sql` (table `answer_usage`, one row per user per UTC day, RLS on, read-own only; function `answer_take`, server-only, counts atomically). The route counts after the newsletter check and before the model; the real dependency calls `answer_take` with the service role (skipped for the UI-test stand-in, which costs nothing). The player says "You have used today's answers. They reset at midnight UTC." `.env.example` gains `MAX_ANSWERS_PER_DAY=10`.
-- **Not applied to Supabase**; that is Thalia's step (Questions).
+- Applied to Supabase on 2026-12-07 at Thalia's request (see Decided).
 - Checks (local): typecheck, lint, secret scan (0) pass; unit tests 1063/1063; DB tests 241/241; Listen UI tests 11/11.
 - New packages: none. Paid dependency: none (it limits one). Secret: none. Table: `answer_usage`, with RLS.
 ### 2026-12-07 run 46
