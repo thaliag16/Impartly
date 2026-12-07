@@ -60,6 +60,58 @@ describe("createSentenceFeed", () => {
   });
 });
 
+describe("createSentenceFeed with shortFirst (run 43: the first audio comes sooner)", () => {
+  const run = (pieces: string[]) => {
+    const out: { text: string; after: number }[] = [];
+    let pushed = 0;
+    const feed = createSentenceFeed((text) => out.push({ text, after: pushed }), { shortFirst: true });
+    for (const piece of pieces) {
+      pushed += 1;
+      feed.push(piece);
+    }
+    pushed += 1;
+    feed.end();
+    return out;
+  };
+
+  it("speaks a long first sentence's opening words on their own, cut before a joining word, as soon as they arrive", () => {
+    const out = run(["Larkspur Robotics raised 40 million dollars in a round ", "led by Fernhill Capital last spring. ", "It builds robots."]);
+    expect(out.map((o) => o.text)).toEqual([
+      "Larkspur Robotics raised 40 million dollars",
+      "in a round led by Fernhill Capital last spring.",
+      "It builds robots.",
+    ]);
+    expect(out[0].after).toBe(1);
+  });
+
+  it("cuts at a comma when there is one in the opening words", () => {
+    const out = run(["For most home bakers, a starter kept at room temperature needs feeding twice a day."]);
+    expect(out.map((o) => o.text)).toEqual(["For most home bakers,", "a starter kept at room temperature needs feeding twice a day."]);
+  });
+
+  it("splits the stand-in's first sentence too", () => {
+    const out = run(["This is a stand-in answer about The Invented Ledger. ", "It came from the newsletter."]);
+    expect(out.map((o) => o.text)).toEqual(["This is a stand-in answer", "about The Invented Ledger.", "It came from the newsletter."]);
+  });
+
+  it("leaves a short first sentence whole, one with no natural break whole, and splits only the first sentence", () => {
+    expect(run(["Fernhill Capital led it. The round was led by a firm in Boston, with others."]).map((o) => o.text)).toEqual([
+      "Fernhill Capital led it.",
+      "The round was led by a firm in Boston, with others.",
+    ]);
+    expect(run(["Larkspur Robotics builds very small warehouse robots designed mainly near Portland today."]).map((o) => o.text)).toEqual([
+      "Larkspur Robotics builds very small warehouse robots designed mainly near Portland today.",
+    ]);
+  });
+
+  it("splits a long answer that ends without a full stop", () => {
+    expect(run(["Larkspur Robotics raised forty million dollars in a round"]).map((o) => o.text)).toEqual([
+      "Larkspur Robotics raised forty million dollars",
+      "in a round",
+    ]);
+  });
+});
+
 describe("sourcesSentence", () => {
   it("names where the answer came from, briefly, in words that read aloud", () => {
     expect(sourcesSentence([])).toBe("");

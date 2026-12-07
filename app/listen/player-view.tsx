@@ -474,7 +474,7 @@ export function PlayerView({
       const feed = createSentenceFeed((sentence) => {
         setLoading((current) => (current?.kind === "answer" && current.step === "searching" ? { kind: "answer", step: "speaking" } : current));
         queue.push(sentence);
-      });
+      }, { shortFirst: true });
       try {
         const result = await fetchAnswer({ question, newsletterId: target, onText: (text) => feed.push(text) });
         feed.end();

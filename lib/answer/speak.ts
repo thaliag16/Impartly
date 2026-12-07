@@ -8,11 +8,52 @@ import type { AnswerSource } from "./types";
 /** A sentence end (. ! or ?, then closing quotes or brackets) followed by whitespace. */
 const BREAK = /[.!?]+["'”’)\]]*\s/g;
 
-export function createSentenceFeed(onSentence: (sentence: string) => void) {
+// shortFirst (run 43): the first audio waits on rendering the first piece, so a long first
+// sentence is spoken in two: its opening words (3 to 8, up to a comma, or cut before a
+// joining word such as "in" or "because"), then the rest. A first sentence of 8 words or
+// fewer, or one with no natural break, stays whole. Only the first sentence is split.
+const MIN_FIRST_WORDS = 3;
+const MAX_FIRST_WORDS = 8;
+const JOINING = new Set(
+  "and but or because so about with for that which who when after before since while in on at from by to of than".split(" "),
+);
+
+/** Where to cut the first piece: null to wait for more text, -1 for no cut. */
+function firstCut(pending: string, final: boolean): number | null {
+  BREAK.lastIndex = 0;
+  const end = BREAK.exec(pending);
+  BREAK.lastIndex = 0;
+  const complete = end !== null || final;
+  const sentence = end ? pending.slice(0, end.index + end[0].length) : pending;
+  const words = [...sentence.matchAll(/\S+(?:\s+|$)/g)].filter((w) => complete || /\s$/.test(w[0]));
+  if (words.length <= MAX_FIRST_WORDS) return complete ? -1 : null;
+  for (let i = MIN_FIRST_WORDS - 1; i < MAX_FIRST_WORDS; i += 1) {
+    if (/[,;:]$/.test(words[i][0].trim())) return words[i].index + words[i][0].trimEnd().length;
+  }
+  for (let i = MIN_FIRST_WORDS; i < MAX_FIRST_WORDS; i += 1) {
+    if (JOINING.has(words[i][0].trim().toLowerCase())) return words[i].index;
+  }
+  return -1;
+}
+
+export function createSentenceFeed(onSentence: (sentence: string) => void, options: { shortFirst?: boolean } = {}) {
   let buffer = "";
+  let firstDone = !options.shortFirst;
+  const takeFirst = (final: boolean) => {
+    if (firstDone) return true;
+    const cut = firstCut(buffer, final);
+    if (cut === null) return false;
+    firstDone = true;
+    if (cut > 0) {
+      onSentence(buffer.slice(0, cut).trim());
+      buffer = buffer.slice(cut).trimStart();
+    }
+    return true;
+  };
   return {
     push(text: string) {
       buffer += text;
+      if (!takeFirst(false)) return;
       let end = -1;
       for (const match of buffer.matchAll(BREAK)) end = match.index + match[0].length;
       if (end < 0) return;
@@ -21,6 +62,7 @@ export function createSentenceFeed(onSentence: (sentence: string) => void) {
       splitSentences(complete).forEach(onSentence);
     },
     end() {
+      takeFirst(true);
       splitSentences(buffer).forEach(onSentence);
       buffer = "";
     },
