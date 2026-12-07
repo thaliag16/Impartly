@@ -54,6 +54,7 @@ import { micAudio, recordQuestion, type RecordReason } from "../../lib/speech/qu
 import { createWorkerTranscriber, type WorkerTranscriber } from "../../lib/speech/worker-transcriber";
 import type { LoadingStage } from "../../lib/ui/loading";
 import { LoadingScreen } from "../ui/loading-screen";
+import { answersOffNote, type AnswersAvailability } from "../../lib/answer/availability";
 import type { BriefingVoice } from "../../lib/speech/pins";
 import { buildCue } from "../spike/tone";
 
@@ -162,6 +163,7 @@ export function PlayerView({
   logRender,
   emptyOffer = null,
   briefNow,
+  answers = "on",
 }: {
   script: BriefingScript;
   voice: BriefingVoice;
@@ -172,6 +174,8 @@ export function PlayerView({
   /** Nothing new: offer "Get my briefing now" (or the picker); it takes the main action from Ask. */
   emptyOffer?: EmptyOffer | null;
   briefNow?: () => Promise<BriefNowOutcome>;
+  /** Whether this server can answer (run 51); when not, Ask says why without opening the mic. */
+  answers?: AnswersAvailability;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const startCueRef = useRef<HTMLAudioElement | null>(null);
@@ -396,6 +400,11 @@ export function PlayerView({
   const ask = useCallback(async () => {
     const player = playerRef.current;
     if (!player || asking.current) return;
+    const off = answersOffNote(answers);
+    if (off) {
+      setNote(off);
+      return;
+    }
     asking.current = true;
     // Made inside the tap: iOS only lets an AudioContext start from a user gesture.
     const context = new AudioContext();
@@ -528,7 +537,7 @@ export function PlayerView({
     else if (!heard) setNote("I could not make out the question. Tap Ask to try again.");
     else if (!target) setNote(`You asked: "${question}". There is no newsletter to answer from.`);
     else setNote(`You asked: "${question}". ${answerNote}`);
-  }, [playCue, fakeRenderer, script, voice, speed]);
+  }, [playCue, fakeRenderer, script, voice, speed, answers]);
 
   const ready = phase.kind === "ready" && timeline !== null && state !== null;
   const isListening = listening;

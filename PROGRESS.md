@@ -1,5 +1,5 @@
 ## Status
-Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 50) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 51) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -232,6 +232,13 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 51
+- Picked (Thalia said "merge it and continue the loop"; #73 merged at her word): with no `ANTHROPIC_API_KEY` yet (or `MAX_ANSWERS_PER_DAY=0`), Ask still opened the mic, recorded, downloaded the listening model (about 154 MB) and transcribed, and only then said "Answers are not set up on this server yet." Branch `agent/phase3-answers-off` from `main`.
+- Test first (failed before: the module did not exist): `lib/answer/availability.test.ts`: on with a key and a cap above 0; not set up with no key or a blank one; turned off with a cap of 0; on for the UI tests' stand-in, never on Vercel; the note for each.
+- Built: `lib/answer/availability.ts`; `/listen` reads it on the server and passes it to the player; when answers are off, Ask shows the note at once and does not open the mic, record or download anything.
+- **Not covered by a UI test**: the UI tests' server always has the stand-in answerer on, so the off state cannot be shown there without a second test server. The decision and its wording are unit tested; the player's part is a three-line early return.
+- Checks (local): typecheck, lint, secret scan (0) pass; unit and script tests 1072/1072; Listen UI tests 12/12 (the on path, unchanged).
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
 ### 2026-12-07 run 50
 - Picked (Thalia said "merge it and continue the loop"; #72 merged at her word while its CI was still running): what could go wrong on her first real iPhone question. The listening (speech-to-text) model, about 154 MB, starts downloading at the first Ask, so the first question waits on it, but the loading screen said only "Catching that" with an open-ended animation. The worker already reported download progress; the player did not listen. Branch `agent/phase3-stt-download` from `main`.
 - Tests first (both failed before the change): `lib/ui/loading.test.ts` (transcribing with a percent says "Getting ready to listen" and "Downloading the listening model, N%. This happens once; after that it lives on your phone."; without one, or on other steps, nothing changes); `e2e/listen.e2e.ts` (with the stand-in's download set to 4 s, the first question shows that line and a progress bar with a value, then is answered and its source said).
