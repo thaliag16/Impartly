@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 45) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 46) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -184,6 +184,12 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 46
+- Picked (Thalia said "continue"): the home page, following her "i need to make sure the app is intuitive and simple to follow". Home was the same for everyone, still said "So far: ... the Phase 0 audio test", and always made "Pick newsletters" the main action. Branch `agent/home-next-step` (stacked on #68).
+- Tests first (both failed on the old page), `e2e/home.e2e.ts`: three numbered steps under "How it works" (Pick newsletters, Get your briefing, Listen and ask); with nothing picked, step 1 says "Start here." and the one watermelon action is **Pick newsletters**, which opens the picker; with two newsletters on, step 1 says "2 newsletters on." and the main action is **Listen to your briefing**, which opens /listen, with **Change newsletters** beside it; axe and the one-watermelon rule hold in both.
+- Built: `app/page.tsx` reads how many newsletters are on (the user's own `web_feeds` under RLS; a failed read counts as none) and shows the steps and the matching main action. The other links stay (Delivery time, Mail connection, the audio test). The developer note ("So far: ...") is gone.
+- Checks (local): typecheck, lint, secret scan (0) pass; unit tests pass; home, Listen, settings and listening-settings UI tests 23/24, failing only the known macOS keyboard test in `settings.e2e.ts` (passes on Linux CI).
+- New packages: none. Paid dependency: none. Secret: none. Table: none.
 ### 2026-12-07 run 45
 - Picked: Thalia's request, "Make Listen's empty message offer the briefing button too". Branch `agent/listen-empty-offer` (stacked on #66).
 - UI tests (`e2e/listen.e2e.ts`), written before the code but not run against the old code, so not seen failing: with newsletters on and nothing new, /listen shows "Nothing new yet." with **Get my briefing now** as the one watermelon control (it takes that from Ask, since there is nothing to ask about), passes axe and the 44px rule, and after the UI tests' stand-in pull (which finds nothing) says "Nothing new to fetch yet. Your next briefing comes at your delivery time."; with no newsletters picked, it says so and **Pick newsletters** opens the picker.
