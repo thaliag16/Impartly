@@ -38,6 +38,7 @@ describe("fetchAnswer", () => {
   it("says when answers are not set up, and fails on an error line or a stream with no end", async () => {
     const respond = (r: Response) => (async () => r) as unknown as typeof globalThis.fetch;
     await expect(fetchAnswer({ question: "q", newsletterId: "n", fetch: respond(new Response("{}", { status: 503 })) })).rejects.toMatchObject({ kind: "not_configured" });
+    await expect(fetchAnswer({ question: "q", newsletterId: "n", fetch: respond(new Response("{}", { status: 429 })) })).rejects.toMatchObject({ kind: "daily_limit" });
     await expect(fetchAnswer({ question: "q", newsletterId: "n", fetch: respond(new Response("{}", { status: 500 })) })).rejects.toBeInstanceOf(AnswerFetchError);
     await expect(fetchAnswer({ question: "q", newsletterId: "n", fetch: respond(streamResponse(['{"type":"error","message":"x"}\n'])) })).rejects.toMatchObject({ kind: "failed" });
     await expect(fetchAnswer({ question: "q", newsletterId: "n", fetch: respond(streamResponse(['{"type":"text","text":"half'])) })).rejects.toMatchObject({ kind: "failed" });

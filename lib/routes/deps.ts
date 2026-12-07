@@ -13,7 +13,7 @@ import type { AnswerRouteDeps } from "./answer";
 import type { GmailRouteDeps } from "./gmail";
 import { answerQuestion, createAnswerClient } from "../answer/claude";
 import { fakeAnswerEnabled, fakeAnswerer } from "../answer/fake-answerer";
-import { searchCapFromEnv } from "../answer/prompt";
+import { answersPerDayFromEnv, searchCapFromEnv } from "../answer/prompt";
 
 export function gmailRouteDeps(): GmailRouteDeps {
   return {
@@ -74,6 +74,17 @@ export function answerRouteDeps(env: Record<string, string | undefined> = proces
       const client = createAnswerClient(key);
       const maxSearches = searchCapFromEnv(env.MAX_SEARCHES_PER_ANSWER);
       return (question, ctx, options) => answerQuestion(question, ctx, { ...options, client, maxSearches });
+    },
+    async takeAnswer(userId) {
+      // The test stand-in costs nothing and the e2e fake database has no answer_take.
+      if (fakeAnswerEnabled(env)) return { allowed: true, used: 0 };
+      const cap = answersPerDayFromEnv(env.MAX_ANSWERS_PER_DAY);
+      const r = (await adminRpc(createAdminClient())("answer_take", { p_user_id: userId, p_cap: cap })) as {
+        allowed?: unknown;
+        used?: unknown;
+      } | null;
+      if (!r || typeof r.allowed !== "boolean") throw new Error("answer_take returned no result");
+      return { allowed: r.allowed, used: Number(r.used) || 0 };
     },
   };
 }

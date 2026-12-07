@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 46) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 47) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -154,6 +154,8 @@ Your iPhone check, "Tap-to-ask plays and records cleanly on a real iPhone":
   These files are committed to a public repository, so your voice and the words will be public. Or, if you are happy for the synthetic clips to stand as the gate, say so.
 
 ## Decided
+- **Daily answer cap: 10 per user per day (UTC)** (Thalia, 2026-12-07: "Keep 10"). `MAX_ANSWERS_PER_DAY` defaults to 10; nothing to set in Vercel. Run 47, PR #70.
+- **Answer-cap migration applied** (Thalia, 2026-12-07: "apply", then "Run it"). `20261207120000_answer_usage.sql` was run in the Impartly project's SQL editor; the text matched the repo file byte for byte (2,565 bytes). Checked after: `answer_usage` exists with RLS on and 1 policy; `answer_take` runs for service_role only (not anon or authenticated); authenticated cannot insert.
 Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confirmed." and "Your defaults." Each item below was a provisional call; it now stands as set. The full reasoning is in the run logs.
 - **Model hashes (Kokoro and Moonshine):** confirmed by Thalia against Hugging Face on 2026-11-24. Kokoro `onnx-community/Kokoro-82M-v1.0-ONNX` at `1939ad2a8e416c0acfeecc08a694d14ef25f2231`; Moonshine `onnx-community/moonshine-base-ONNX` at `b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad` (Base, fp32 encoder, q4 decoder). Recorded in `scripts/model-pins.json`.
 - **Model source:** `onnx-community` conversions, the ones kokoro-js and Transformers.js load.
@@ -184,6 +186,16 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 47
+- Picked (Thalia said "Daily answer cap"): a per-user daily limit on spoken answers, so the paid answer model cannot run up a bill. Branch `agent/phase3-answer-cap` (stacked on #69).
+- Tests first (all failed before the change):
+  - `lib/routes/answer.test.ts`: a valid question takes one answer from today's allowance; a bad request, someone else's newsletter or answers not set up take none; past the cap the route returns 429 `daily_limit` and the model is never asked; if the count cannot be read it refuses (500) without asking the model.
+  - `lib/answer/answer.test.ts`: `MAX_ANSWERS_PER_DAY` is a whole number held to 0..200, default 10. `lib/answer/speak.test.ts`: a 429 becomes the `daily_limit` error.
+  - `tests/db/answer-usage.test.ts` on real Postgres: counts up to the cap and then refuses, users kept apart, a raised cap allows more, a cap of 0 counts nothing, a new UTC day starts again, 8 questions at once never pass a cap of 5, only the server can count, and users read only their own counts and cannot change them. `tests/db/rls.test.ts` now covers the new table.
+- Built: migration `20261207120000_answer_usage.sql` (table `answer_usage`, one row per user per UTC day, RLS on, read-own only; function `answer_take`, server-only, counts atomically). The route counts after the newsletter check and before the model; the real dependency calls `answer_take` with the service role (skipped for the UI-test stand-in, which costs nothing). The player says "You have used today's answers. They reset at midnight UTC." `.env.example` gains `MAX_ANSWERS_PER_DAY=10`.
+- Applied to Supabase on 2026-12-07 at Thalia's request (see Decided).
+- Checks (local): typecheck, lint, secret scan (0) pass; unit tests 1063/1063; DB tests 241/241; Listen UI tests 11/11.
+- New packages: none. Paid dependency: none (it limits one). Secret: none. Table: `answer_usage`, with RLS.
 ### 2026-12-07 run 46
 - Picked (Thalia said "continue"): the home page, following her "i need to make sure the app is intuitive and simple to follow". Home was the same for everyone, still said "So far: ... the Phase 0 audio test", and always made "Pick newsletters" the main action. Branch `agent/home-next-step` (stacked on #68).
 - Tests first (both failed on the old page), `e2e/home.e2e.ts`: three numbered steps under "How it works" (Pick newsletters, Get your briefing, Listen and ask); with nothing picked, step 1 says "Start here." and the one watermelon action is **Pick newsletters**, which opens the picker; with two newsletters on, step 1 says "2 newsletters on." and the main action is **Listen to your briefing**, which opens /listen, with **Change newsletters** beside it; axe and the one-watermelon rule hold in both.

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ANSWER_MODEL, answerQuestion, type AnswerClient } from "./claude";
-import { buildAnswerParams, MAX_QUESTION_CHARS, parseQuestion, searchCapFromEnv } from "./prompt";
+import { buildAnswerParams, MAX_QUESTION_CHARS, parseQuestion, searchCapFromEnv, answersPerDayFromEnv } from "./prompt";
 import type { AnswerContext } from "./types";
 
 const CTX: AnswerContext = {
@@ -52,6 +52,17 @@ describe("parseQuestion and searchCapFromEnv", () => {
     expect(parseQuestion(42)).toBeNull();
     expect(parseQuestion("a".repeat(MAX_QUESTION_CHARS + 1))).toBeNull();
     expect(parseQuestion("a".repeat(MAX_QUESTION_CHARS))).not.toBeNull();
+  });
+
+  it("reads MAX_ANSWERS_PER_DAY as a whole number from 0 to 200, default 10", () => {
+    expect(answersPerDayFromEnv(undefined)).toBe(10);
+    expect(answersPerDayFromEnv(" ")).toBe(10);
+    expect(answersPerDayFromEnv("x")).toBe(10);
+    expect(answersPerDayFromEnv("2.5")).toBe(10);
+    expect(answersPerDayFromEnv("0")).toBe(0);
+    expect(answersPerDayFromEnv("25")).toBe(25);
+    expect(answersPerDayFromEnv("999")).toBe(200);
+    expect(answersPerDayFromEnv("-3")).toBe(0);
   });
 
   it("reads MAX_SEARCHES_PER_ANSWER as a whole number from 0 to 5, default 2", () => {
