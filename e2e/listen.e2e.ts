@@ -92,6 +92,28 @@ async function play(page: Page) {
   await expect(page.getByTestId("player-status")).toHaveText("Playing");
 }
 
+test("a loading screen covers the player while the audio is prepared, then gets out of the way", async ({ page }) => {
+  await page.addInitScript(installProbe);
+  await seedBriefing(page);
+  await signIn(page, "/");
+  // The stand-in renderer, slowed (test builds only) so the loading screen can be seen.
+  await page.goto("/listen?renderDelayMs=250");
+  const loading = page.getByTestId("loading-screen");
+  await expect(loading).toBeVisible();
+  await expect(loading.getByRole("status")).toContainText("Recording your briefing");
+  await expect(loading).toContainText(/\d+ of \d+ sentences? ready\./);
+  const bar = loading.getByRole("progressbar", { name: "Recording your briefing" });
+  await expect(bar).toHaveAttribute("aria-valuemin", "0");
+  await expect(bar).toHaveAttribute("aria-valuemax", "100");
+  await expect(page.locator("main")).toHaveAttribute("aria-busy", "true");
+  // Accessible while it shows (the player's watermelon Ask is behind it and disabled).
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await expect(loading).toBeHidden({ timeout: 30_000 });
+  await expect(page.locator("main")).not.toHaveAttribute("aria-busy", "true");
+  await expect(button(page, "Play")).toBeEnabled();
+});
+
 test("home links to the player, and signed out it goes to sign-in", async ({ page }) => {
   await page.goto("/listen");
   await expect(page).toHaveURL(/\/login\?next=%2Flisten$/);
@@ -230,8 +252,15 @@ test("nothing plays while the mic is open; the Bell cues mark the start and end"
   await page.waitForTimeout(300);
   expect((await audioState(page)).paused).toBe(true);
 
-  // When listening ends, the briefing resumes on its own and the mic is closed.
-  await expect(page.getByTestId("player-status")).toHaveText("Playing", { timeout: 15_000 });
+  // Listening ends on its own (end of speech, nobody speaking, or the 10 s cap; never a
+  // fixed timer), then the briefing resumes on its own and the mic is closed.
+  await expect(page.locator("main")).toHaveAttribute("data-ask-end", /^(done|no_speech|max)$/, { timeout: 15_000 });
+  // The recording is transcribed on the device (the stand-in transcriber in UI tests).
+  // A heard question is answered aloud first (the stand-in answer takes several seconds).
+  await expect(page.getByTestId("player-status")).toHaveText(/You asked: "stand-in question, \d+\.\d seconds"|I did not hear a question/, {
+    timeout: 20_000,
+  });
+  await expect.poll(async () => (await audioState(page)).paused).toBe(false);
   const result = await probe(page);
   expect(result.micCloses).toBe(1);
   expect(result.micLive).toBe(0);
@@ -255,4 +284,91 @@ test("nothing plays while the mic is open; the Bell cues mark the start and end"
     createHash("sha256").update(new Uint8Array(await buildCue("bell", starting).arrayBuffer())).digest("hex");
   expect(await hash(starts[0].src)).toBe(await expected(true));
   expect(await hash(ends[0].src)).toBe(await expected(false));
+});
+
+test("Ask stops listening about 0.6 s after the question ends, speaks the answer, then resumes at the same sentence", async ({ page }) => {
+  // A scripted mic: 1.2 s of a voice-like tone, then silence (Chrome's fake device never goes quiet).
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 220;
+      gain.gain.value = 0.3;
+      gain.gain.setValueAtTime(0, ctx.currentTime + 1.2);
+      const out = ctx.createMediaStreamDestination();
+      osc.connect(gain).connect(out);
+      osc.start();
+      return out.stream;
+    };
+  });
+  await open(page);
+  await play(page);
+  const asked = Date.now();
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.getByTestId("player-status")).toContainText("Listening");
+  const before = await current(page).textContent();
+  await expect(page.locator("main")).toHaveAttribute("data-ask-end", "done", { timeout: 8_000 });
+  // Cue, 1.2 s of speech and 0.6 s of quiet: well under the 5 s no-speech and 10 s caps.
+  expect(Date.now() - asked).toBeLessThan(5_000);
+  // The recording starts after the start Bell, so it holds the rest of the tone plus the
+  // 0.6 s of quiet: more than the quiet alone, and nothing like the 5 s or 10 s caps.
+  const status = page.getByTestId("player-status");
+  // The question goes to /api/answer (the stand-in answerer in UI tests), the answer is
+  // spoken sentence by sentence, then its source, all with the mic closed.
+  await expect(status).toHaveText(
+    /^You asked: "stand-in question, \d+\.\d seconds"\. This is a stand-in answer about The Invented Ledger\. It came from the newsletter\. Source: The Invented Ledger\.$/,
+    { timeout: 15_000 },
+  );
+  const seconds = Number((await status.textContent())!.match(/(\d+\.\d) seconds/)![1]);
+  expect(seconds).toBeGreaterThan(0.6);
+  expect(seconds).toBeLessThan(2.5);
+  // Time from the end of the recording to the first answer audio, for the latency harness.
+  await expect(page.locator("main")).toHaveAttribute("data-answer-ms", /^\d+$/);
+  const answer = await page.getByTestId("answer-audio").evaluate((a: HTMLAudioElement) => ({ played: a.played.length, muted: a.muted }));
+  expect(answer.played).toBeGreaterThan(0);
+  expect(answer.muted).toBe(false);
+  const result = await probe(page);
+  expect(result.micLive).toBe(0);
+  expect(result.violations).toEqual([]);
+  expect(result.otherAudio).toEqual([]);
+  // Then the briefing picks up where it paused.
+  await expect.poll(async () => (await audioState(page)).paused).toBe(false);
+  await expect(current(page)).toHaveText(before!);
+});
+
+async function seedEmpty(page: Page, feeds: { id: string; title: string; feed_url: string }[]) {
+  expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
+  const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
+    data: { email: E2E_USER.email, password: E2E_USER.password },
+  });
+  const userId = (await login.json()).user.id as string;
+  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, { data: { user_id: userId, feeds, newsletters: [], summaries: [] } });
+  expect(r.ok()).toBe(true);
+}
+
+test("with nothing new, Listen offers Get my briefing now as the main action", async ({ page }) => {
+  await seedEmpty(page, [{ id: LEDGER, title: "The Invented Ledger", feed_url: "https://ledger.invented.example/rss" }]);
+  await signIn(page, "/listen");
+  await expect(page).toHaveURL(/\/listen$/);
+  const offer = page.getByTestId("empty-offer");
+  await expect(offer).toContainText("Nothing new yet");
+  const button = offer.getByRole("button", { name: "Get my briefing now" });
+  await expect(button).toBeEnabled({ timeout: 30_000 });
+  // It takes the one watermelon from Ask (there is nothing to ask about yet).
+  await checkScreen(page, "empty briefing");
+  await expect(button).toHaveCSS("background-color", WATERMELON_RGB);
+  // The pull is the UI tests' stand-in, which finds nothing new: it says so plainly.
+  await button.click();
+  await expect(offer.getByRole("status")).toHaveText("Nothing new to fetch yet. Your next briefing comes at your delivery time.", { timeout: 30_000 });
+});
+
+test("with no newsletters picked, Listen sends you to pick some", async ({ page }) => {
+  await seedEmpty(page, []);
+  await signIn(page, "/listen");
+  await expect(page).toHaveURL(/\/listen$/);
+  const offer = page.getByTestId("empty-offer");
+  await expect(offer).toContainText("No newsletters picked yet");
+  await offer.getByRole("link", { name: "Pick newsletters" }).click();
+  await expect(page).toHaveURL(/\/newsletters$/);
 });

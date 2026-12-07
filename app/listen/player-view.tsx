@@ -25,29 +25,38 @@
 // data attribute on <main> ("ok", "over" or "error"; "none" when nothing was rendered),
 // and a failed log never stops playback.
 
+import type { BriefNowOutcome } from "../../lib/feeds/brief-now";
+import { EmptyOfferCard, type EmptyOffer } from "./empty-offer";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFakeRenderer } from "../../lib/briefing/fake-renderer";
 import { unlockMedia, type MediaUnlock } from "../../lib/briefing/media-unlock";
 import { BRIEFING_TITLE, createPlayer, type Player, type PlayerState } from "../../lib/briefing/player";
-import { buildQueue, loadClips, waveformLevels, type Timeline } from "../../lib/briefing/queue";
+import { buildQueue, waveformLevels, type Timeline } from "../../lib/briefing/queue";
 import { deviceClassHint, renderLogInput, shouldLogRender, type LoggedRenderPath, type RenderLogOutcome } from "../../lib/briefing/render-log";
-import { chooseRenderPath, fallbackPaths, prepareRenderer, renderPathOptions, warmUpCheck, type GpuLike } from "../../lib/briefing/render-path";
+import { chooseRenderPath, fallbackPaths, lazyRender, prepareRenderer, type RenderPath, renderPathOptions, warmUpCheck, type GpuLike } from "../../lib/briefing/render-path";
 import {
   cacheApiClipStore,
   memoryClipStore,
+  prepareClips,
   pruneClips,
-  renderAhead,
-  scriptClipKeys,
   type RenderSentence,
+  type AudioClip,
 } from "../../lib/briefing/render-ahead";
 import type { BriefingScript } from "../../lib/briefing/script";
 import { VOICE_LABELS } from "../../lib/briefing/settings";
 import { createWorkerRenderer } from "../../lib/briefing/worker-renderer";
+import { AnswerFetchError, fetchAnswer } from "../../lib/answer/client";
+import { answerTargetItem, createSentenceFeed, createSpeechQueue, sourcesSentence } from "../../lib/answer/speak";
+import { createFakeTranscriber } from "../../lib/speech/fake-transcriber";
+import { encodeWav } from "../../lib/speech/wav";
+import { micAudio, recordQuestion, type RecordReason } from "../../lib/speech/question-recorder";
+import { createWorkerTranscriber, type WorkerTranscriber } from "../../lib/speech/worker-transcriber";
+import type { LoadingStage } from "../../lib/ui/loading";
+import { LoadingScreen } from "../ui/loading-screen";
 import type { BriefingVoice } from "../../lib/speech/pins";
 import { buildCue } from "../spike/tone";
 
-const LISTEN_SECONDS = 4;
 const BARS = 40;
 const CLIP_CACHE = "impartly-briefing-audio-v1";
 
@@ -79,6 +88,71 @@ const PrevIcon = () => <Icon w={8} h={7} cells={[[0, 0, 1, 7], [5, 0, 1, 7], [4,
 const NextIcon = () => <Icon w={8} h={7} cells={[[7, 0, 1, 7], [2, 0, 1, 7], [3, 1, 1, 5], [4, 2, 1, 3], [5, 3, 1, 1], [0, 0, 1, 7], [1, 1, 1, 5]]} />;
 const MicIcon = () => <Icon w={5} h={7} cells={[[1, 0, 3, 4], [0, 3, 1, 1], [4, 3, 1, 1], [1, 4, 3, 1], [2, 5, 1, 1], [1, 6, 3, 1]]} />;
 
+// The Kokoro renderer, prepared on its first sentence (lib/briefing/render-path.ts): the
+// graphics chip when there is one, else 8-bit WASM with 4 threads (1 when not
+// cross-origin isolated); a path that fails is disposed and the next one tried. Used for
+// the briefing (a reload with every clip cached starts no model) and for spoken answers.
+function lazyKokoroRender(options: {
+  signal: AbortSignal;
+  onModelPercent?: (percent: number | undefined) => void;
+  onDispose: (dispose: () => void) => void;
+  onPath?: (path: RenderPath) => void;
+}) {
+  const { signal } = options;
+  return lazyRender(async () => {
+    const isolated = self.crossOriginIsolated === true;
+    const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
+    const first = await chooseRenderPath({ gpu, crossOriginIsolated: isolated });
+    const ready = await prepareRenderer({
+      paths: fallbackPaths(first, isolated),
+      create: (path) => {
+        const renderer = createWorkerRenderer({
+          ...renderPathOptions(path),
+          onEvent: (event) => {
+            if (event.type === "progress" && event.stage === "model" && !signal.aborted) options.onModelPercent?.(event.percent);
+          },
+        });
+        options.onDispose(() => renderer.dispose());
+        return renderer;
+      },
+      check: (renderer, path) => (path === "webgpu" ? warmUpCheck(renderer.render, signal) : Promise.resolve()),
+      signal,
+    });
+    options.onPath?.(ready.path);
+    return ready.renderer.render;
+  });
+}
+
+/** Plays one clip on an audio element and resolves when it ends (or cannot play). */
+function playClip(element: HTMLAudioElement, clip: AudioClip): Promise<void> {
+  const url = URL.createObjectURL(new Blob([encodeWav([clip.samples], clip.sampleRate)], { type: "audio/wav" }));
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      element.removeEventListener("ended", finish);
+      element.removeEventListener("error", finish);
+      URL.revokeObjectURL(url);
+      resolve();
+    };
+    element.addEventListener("ended", finish);
+    element.addEventListener("error", finish);
+    element.muted = false;
+    element.src = url;
+    element.play().catch(finish);
+    // A safety net if "ended" never comes: the clip's length plus two seconds.
+    window.setTimeout(finish, (clip.samples.length / clip.sampleRate) * 1000 + 2000);
+  });
+}
+
+// UI tests only (stand-in renderer): ?renderDelayMs= slows each sentence so the loading
+// screen can be seen. Bounded to 0..2000 ms; ignored with the real renderer.
+function fakeDelayMs(): number {
+  const raw = Number(new URLSearchParams(location.search).get("renderDelayMs"));
+  return Number.isFinite(raw) && raw > 0 ? Math.min(raw, 2000) : 5;
+}
+
 export function PlayerView({
   script,
   voice,
@@ -86,6 +160,8 @@ export function PlayerView({
   deliveryAt,
   fakeRenderer,
   logRender,
+  emptyOffer = null,
+  briefNow,
 }: {
   script: BriefingScript;
   voice: BriefingVoice;
@@ -93,10 +169,14 @@ export function PlayerView({
   deliveryAt: string;
   fakeRenderer: boolean;
   logRender: (input: unknown) => Promise<RenderLogOutcome>;
+  /** Nothing new: offer "Get my briefing now" (or the picker); it takes the main action from Ask. */
+  emptyOffer?: EmptyOffer | null;
+  briefNow?: () => Promise<BriefNowOutcome>;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const startCueRef = useRef<HTMLAudioElement | null>(null);
   const endCueRef = useRef<HTMLAudioElement | null>(null);
+  const answerRef = useRef<HTMLAudioElement | null>(null);
   const playerRef = useRef<Player | null>(null);
   const unlocked = useRef(false);
   const cueUnlocks = useRef(new Map<HTMLAudioElement, MediaUnlock>());
@@ -106,9 +186,36 @@ export function PlayerView({
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [levels, setLevels] = useState<number[]>([]);
   const [state, setState] = useState<PlayerState | null>(null);
-  const [listening, setListening] = useState<number | null>(null);
+  const [listening, setListening] = useState(false);
+  // Why the last question recording stopped (lib/speech/question-recorder.ts); for tests.
+  const [askEnd, setAskEnd] = useState<RecordReason | null>(null);
+  const [askQuestion, setAskQuestion] = useState<string | null>(null);
+  // Milliseconds from the end of the question to the first answer audio (Phase 3 target: < 5 s).
+  const [answerMs, setAnswerMs] = useState<number | null>(null);
+  // The Kokoro renderer for spoken answers, prepared on the first Ask and kept.
+  const answerVoice = useRef<{ render: RenderSentence; warm: () => Promise<void>; dispose: () => void } | null>(null);
+  useEffect(
+    () => () => {
+      answerVoice.current?.dispose();
+      answerVoice.current = null;
+    },
+    [],
+  );
+  const askAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => askAbort.current?.abort(), []);
+  // Speech to text on the phone (Moonshine in a worker), started on the first Ask.
+  const transcriber = useRef<WorkerTranscriber | null>(null);
+  useEffect(
+    () => () => {
+      void transcriber.current?.dispose();
+      transcriber.current = null;
+    },
+    [],
+  );
   const [note, setNote] = useState<string | null>(null);
   const [budget, setBudget] = useState<BudgetState>("pending");
+  // What the loading screen shows; null once the audio is ready or failed.
+  const [loading, setLoading] = useState<LoadingStage | null>({ kind: "audio", done: 0, total: script.sentences.length });
 
   // Render what is missing, build the queue, and attach the player.
   useEffect(() => {
@@ -120,40 +227,36 @@ export function PlayerView({
 
     (async () => {
       let render: RenderSentence;
-      let renderPath: LoggedRenderPath;
+      // "stand-in" or the path that loaded; read only when something was rendered.
+      let renderPath: LoggedRenderPath = "stand-in";
       if (fakeRenderer) {
-        render = createFakeRenderer({ delayMs: 5 }).render;
-        renderPath = "stand-in";
+        render = createFakeRenderer({ delayMs: fakeDelayMs() }).render;
       } else {
         // The graphics chip when there is one, else 8-bit WASM with 4 threads (1 when not
         // cross-origin isolated); a path that fails is disposed and the next one tried
-        // (lib/briefing/render-path.ts). The model loads before the first sentence.
-        const isolated = self.crossOriginIsolated === true;
-        const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
-        const first = await chooseRenderPath({ gpu, crossOriginIsolated: isolated });
-        const ready = await prepareRenderer({
-          paths: fallbackPaths(first, isolated),
-          create: (path) => {
-            const renderer = createWorkerRenderer(renderPathOptions(path));
-            disposeRenderer = () => renderer.dispose();
-            return renderer;
-          },
-          check: (renderer, path) => (path === "webgpu" ? warmUpCheck(renderer.render, abort.signal) : Promise.resolve()),
+        // (lib/briefing/render-path.ts). The model loads on the first sentence that is not
+        // cached, so a reload with every clip cached downloads and starts no model.
+        const lazy = lazyKokoroRender({
           signal: abort.signal,
+          onModelPercent: (percent) => setLoading({ kind: "model", percent }),
+          onDispose: (dispose) => (disposeRenderer = dispose),
+          onPath: (path) => (renderPath = path),
         });
-        render = ready.renderer.render;
-        renderPath = ready.path;
+        render = lazy.render;
       }
       const store = typeof caches !== "undefined" ? cacheApiClipStore(caches, CLIP_CACHE) : memoryClipStore();
       const subtle = crypto.subtle;
-      const report = await renderAhead(script, {
+      const { report, clips, keys } = await prepareClips(script, {
         voice,
         speed,
         store,
         render,
         subtle,
         signal: abort.signal,
-        onProgress: (done, total) => setPhase({ kind: "preparing", done, total }),
+        onProgress: (done, total) => {
+          setPhase({ kind: "preparing", done, total });
+          setLoading({ kind: "audio", done, total });
+        },
       });
       disposeRenderer();
       // One row in the render cost log per render that rendered something. In the
@@ -173,8 +276,8 @@ export function PlayerView({
       }
       // Clips of another voice or speed (or an older briefing) have other keys, so they are
       // never played; remove them so they do not fill the device's storage.
-      await pruneClips(store, await scriptClipKeys(script, { voice, speed, subtle })).catch(() => 0);
-      const clips = await loadClips(script, { store, subtle, voice, speed });
+      // The clips come straight from the render step: nothing is hashed or read twice.
+      await pruneClips(store, keys).catch(() => 0);
       const queue = buildQueue(script, clips);
       if (abort.signal.aborted) return;
       url = URL.createObjectURL(new Blob([queue.wav], { type: "audio/wav" }));
@@ -192,9 +295,11 @@ export function PlayerView({
       playerRef.current = player;
       setState(player.state());
       setPhase({ kind: "ready" });
+      setLoading(null);
     })().catch((error: unknown) => {
       if (abort.signal.aborted) return;
       const stage = (error as { stage?: string }).stage;
+      setLoading(null);
       setPhase({
         kind: "error",
         message: `Could not prepare the audio${stage ? ` (${stage})` : ""}. Reload the page to try again.`,
@@ -290,34 +395,125 @@ export function PlayerView({
     const player = playerRef.current;
     if (!player || asking.current) return;
     asking.current = true;
-    setListening(LISTEN_SECONDS);
+    // Made inside the tap: iOS only lets an AudioContext start from a user gesture.
+    const context = new AudioContext();
+    // The speech-to-text model loads while the question is spoken (a no-op once loaded).
+    transcriber.current ??= fakeRenderer ? createFakeTranscriber() : createWorkerTranscriber();
+    const stt = transcriber.current;
+    void stt.load().catch(() => undefined); // a failure shows when transcribing
+    // The answer's voice gets ready while the question is spoken too.
+    if (!answerVoice.current) {
+      if (fakeRenderer) {
+        const fake = createFakeRenderer({ delayMs: 5 });
+        answerVoice.current = { render: fake.render, warm: async () => undefined, dispose: () => undefined };
+      } else {
+        let dispose: () => void = () => undefined;
+        const lazy = lazyKokoroRender({ signal: new AbortController().signal, onDispose: (d) => (dispose = d) });
+        answerVoice.current = { render: lazy.render, warm: lazy.warm, dispose: () => dispose() };
+      }
+    }
+    const voiceOut = answerVoice.current;
+    void voiceOut.warm().catch(() => undefined);
+    // The answer element may sound later without a tap (iOS): play it silently now.
+    const answerUnlock = answerRef.current ? unlockMedia(answerRef.current) : null;
+    setListening(true);
     setNote(null);
+    setAskEnd(null);
     player.micOpened();
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch {
+      void context.close().catch(() => undefined);
       setNote("The microphone is not available. Check the browser's permission for this site.");
-      setListening(null);
+      setListening(false);
       asking.current = false;
       await player.micClosed();
       return;
     }
     await playCue(startCueRef.current);
-    for (let left = LISTEN_SECONDS; left > 0; left--) {
-      setListening(left);
-      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+    // Listens until the question ends (about 0.6 s of quiet), nobody speaks for 5 s, or
+    // 10 s pass. The clip stays in memory; transcribing it on the phone comes next (run 40).
+    const abort = new AbortController();
+    askAbort.current = abort;
+    const recorded = await recordQuestion(micAudio(stream, context), { signal: abort.signal });
+    const questionEnd = performance.now();
+    askAbort.current = null;
+    setAskEnd(recorded.reason);
+    setListening(false);
+    if (recorded.reason === "cancelled") {
+      answerUnlock?.release();
+      return;
     }
-    stream.getTracks().forEach((track) => track.stop());
-    setListening(null);
     await playCue(endCueRef.current);
+    // Transcribe on the phone while the briefing stays paused; the audio never leaves it.
+    let question = "";
+    let heard = recorded.reason !== "no_speech";
+    if (heard) {
+      setLoading({ kind: "answer", step: "transcribing" });
+      try {
+        question = (await stt.transcribe(recorded.samples, recorded.sampleRate)).trim();
+      } catch {
+        heard = false;
+      }
+      setLoading(null);
+    }
+    setAskQuestion(question || null);
+
+    // Answer it (the mic is closed): look it up, speak each sentence as soon as it arrives,
+    // then say the sources. The briefing stays paused until the answer has been heard.
+    let answerNote = "";
+    const target = question ? answerTargetItem(script.sentences, player.state().sentence) : null;
+    if (question && target && answerRef.current) {
+      const element = answerRef.current;
+      setAnswerMs(null);
+      setLoading({ kind: "answer", step: "searching" });
+      const queue = createSpeechQueue({
+        render: async (text) => (await voiceOut.render(text, voice, speed)).clip,
+        play: (clip) => playClip(element, clip),
+        onFirstPlay: () => {
+          answerUnlock?.release();
+          setLoading(null);
+          setAnswerMs(Math.round(performance.now() - questionEnd));
+          setNote("Answering.");
+        },
+      });
+      const feed = createSentenceFeed((sentence) => {
+        setLoading((current) => (current?.kind === "answer" && current.step === "searching" ? { kind: "answer", step: "speaking" } : current));
+        queue.push(sentence);
+      }, { shortFirst: true });
+      try {
+        const result = await fetchAnswer({ question, newsletterId: target, onText: (text) => feed.push(text) });
+        feed.end();
+        const sources = sourcesSentence(result.sources);
+        queue.push(sources);
+        queue.close();
+        await queue.done;
+        answerNote = `${result.text} ${sources}`.trim();
+      } catch (error) {
+        queue.close();
+        await queue.done.catch(() => undefined);
+        answerNote =
+          error instanceof AnswerFetchError && error.kind === "not_configured"
+            ? "Answers are not set up on this server yet."
+            : error instanceof AnswerFetchError && error.kind === "daily_limit"
+              ? "You have used today's answers. They reset at midnight UTC."
+              : "I could not answer that. Try again.";
+      }
+      setLoading(null);
+    }
+
     asking.current = false;
     const result = await player.micClosed();
     if (result === "failed") setNote("The browser blocked playback. Tap Play again.");
-  }, [playCue]);
+    else if (recorded.reason === "no_speech" || (heard && !question)) setNote("I did not hear a question. Tap Ask to try again.");
+    else if (!heard) setNote("I could not make out the question. Tap Ask to try again.");
+    else if (!target) setNote(`You asked: "${question}". There is no newsletter to answer from.`);
+    else setNote(`You asked: "${question}". ${answerNote}`);
+  }, [playCue, fakeRenderer, script, voice, speed]);
 
   const ready = phase.kind === "ready" && timeline !== null && state !== null;
-  const isListening = listening !== null;
+  const isListening = listening;
   const sentence = ready ? state.sentence : 0;
   const section = ready ? state.section : null;
   const title = section === null || !timeline ? BRIEFING_TITLE : timeline.sections[section].title;
@@ -335,7 +531,8 @@ export function PlayerView({
   const controlsOff = !ready || isListening;
 
   return (
-    <main className="px-page px-player" data-render-budget={budget}>
+    <main className="px-page px-player" data-render-budget={budget} data-ask-end={askEnd ?? undefined} data-ask-question={askQuestion ?? undefined} data-answer-ms={answerMs ?? undefined} aria-busy={loading ? true : undefined}>
+      {loading ? <LoadingScreen stage={loading} /> : null}
       <header className="px-header">
         <Link href="/" className="px-btn px-btn-quiet px-square" aria-label="Back to home">
           <BackIcon />
@@ -441,7 +638,7 @@ export function PlayerView({
           {playing ? <PauseIcon /> : <PlayIcon />}
           <span className="px-visually-hidden">{playing ? "Pause" : "Play"}</span>
         </button>
-        <button type="button" className="px-btn px-btn-primary px-ask" onClick={() => void ask()} disabled={controlsOff}>
+        <button type="button" className={emptyOffer ? "px-btn px-ask" : "px-btn px-btn-primary px-ask"} onClick={() => void ask()} disabled={controlsOff}>
           <MicIcon />
           Ask
         </button>
@@ -453,9 +650,10 @@ export function PlayerView({
           : phase.kind === "error"
             ? ""
             : isListening
-              ? `Listening: ${listening} s. Answers come in a later update; nothing is recorded.`
+              ? "Listening. Ask your question; I stop when you do."
               : (note ?? (playing ? "Playing" : state?.status === "ended" ? "Finished" : "Paused"))}
       </p>
+      {emptyOffer && briefNow ? <EmptyOfferCard offer={emptyOffer} briefNow={briefNow} /> : null}
       {phase.kind === "error" ? (
         <p className="px-alert" role="alert">
           {phase.message}
@@ -465,6 +663,7 @@ export function PlayerView({
       <audio ref={audioRef} data-testid="briefing-audio" playsInline preload="auto" />
       <audio ref={startCueRef} data-testid="cue-start" playsInline preload="auto" />
       <audio ref={endCueRef} data-testid="cue-end" playsInline preload="auto" />
+      <audio ref={answerRef} data-testid="answer-audio" playsInline preload="auto" />
     </main>
   );
 }

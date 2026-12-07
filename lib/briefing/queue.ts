@@ -11,9 +11,11 @@
 //
 // Memory: 16-bit mono at Kokoro's 24 kHz is about 2.9 MB per minute of briefing.
 //
-// Pure apart from loadClips (which reads the clip store): tested in queue.test.ts.
+// Pure apart from loadClips (which reads the clip store; the player gets its clips from
+// prepareClips instead, so nothing is read twice): tested in queue.test.ts.
 
 import type { BriefingVoice } from "../speech/pins";
+import { floatToPcm16, writeWav } from "../speech/wav";
 import { clipKey, type AudioClip, type ClipStore } from "./render-ahead";
 import type { BriefingScript, SentenceKind } from "./script";
 
@@ -127,38 +129,17 @@ export function buildQueue(script: BriefingScript, clips: readonly AudioClip[]):
   };
 }
 
-/** 16-bit mono PCM WAV: `clips[i]` written at frame `offsets[i]`, silence elsewhere. */
+/** 16-bit mono PCM WAV: `clips[i]` written at frame `offsets[i]`, silence elsewhere.
+ * Written in bulk into one Int16Array (run 33), byte for byte as the old per-sample writer. */
 export function encodeWav(
   clips: readonly AudioClip[],
   offsets: readonly number[],
   frames: number,
   sampleRate: number,
 ): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(44 + frames * 2);
-  const view = new DataView(bytes.buffer);
-  const text = (offset: number, value: string) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
-  text(0, "RIFF");
-  view.setUint32(4, 36 + frames * 2, true);
-  text(8, "WAVE");
-  text(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, 1, true); // mono
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  text(36, "data");
-  view.setUint32(40, frames * 2, true);
-  clips.forEach((clip, i) => {
-    let at = 44 + offsets[i] * 2;
-    for (const sample of clip.samples) {
-      const s = Math.max(-1, Math.min(1, Number.isFinite(sample) ? sample : 0));
-      view.setInt16(at, Math.round(s * 32767), true);
-      at += 2;
-    }
+  return writeWav(frames, sampleRate, (samples) => {
+    clips.forEach((clip, i) => floatToPcm16(clip.samples, samples, offsets[i]));
   });
-  return bytes;
 }
 
 /** The sentence playing at `time`; it stays current through the pause after it. */
