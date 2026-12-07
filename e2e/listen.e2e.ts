@@ -336,3 +336,39 @@ test("Ask stops listening about 0.6 s after the question ends, speaks the answer
   await expect.poll(async () => (await audioState(page)).paused).toBe(false);
   await expect(current(page)).toHaveText(before!);
 });
+
+async function seedEmpty(page: Page, feeds: { id: string; title: string; feed_url: string }[]) {
+  expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
+  const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
+    data: { email: E2E_USER.email, password: E2E_USER.password },
+  });
+  const userId = (await login.json()).user.id as string;
+  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, { data: { user_id: userId, feeds, newsletters: [], summaries: [] } });
+  expect(r.ok()).toBe(true);
+}
+
+test("with nothing new, Listen offers Get my briefing now as the main action", async ({ page }) => {
+  await seedEmpty(page, [{ id: LEDGER, title: "The Invented Ledger", feed_url: "https://ledger.invented.example/rss" }]);
+  await signIn(page, "/listen");
+  await expect(page).toHaveURL(/\/listen$/);
+  const offer = page.getByTestId("empty-offer");
+  await expect(offer).toContainText("Nothing new yet");
+  const button = offer.getByRole("button", { name: "Get my briefing now" });
+  await expect(button).toBeEnabled({ timeout: 30_000 });
+  // It takes the one watermelon from Ask (there is nothing to ask about yet).
+  await checkScreen(page, "empty briefing");
+  await expect(button).toHaveCSS("background-color", WATERMELON_RGB);
+  // The pull is the UI tests' stand-in, which finds nothing new: it says so plainly.
+  await button.click();
+  await expect(offer.getByRole("status")).toHaveText("Nothing new to fetch yet. Your next briefing comes at your delivery time.", { timeout: 30_000 });
+});
+
+test("with no newsletters picked, Listen sends you to pick some", async ({ page }) => {
+  await seedEmpty(page, []);
+  await signIn(page, "/listen");
+  await expect(page).toHaveURL(/\/listen$/);
+  const offer = page.getByTestId("empty-offer");
+  await expect(offer).toContainText("No newsletters picked yet");
+  await offer.getByRole("link", { name: "Pick newsletters" }).click();
+  await expect(page).toHaveURL(/\/newsletters$/);
+});
