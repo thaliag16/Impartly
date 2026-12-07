@@ -147,6 +147,44 @@ describe.skipIf(!databaseUrl)("web feeds on real Postgres", () => {
     expect(new Date(ledgerRow.last_fetched_at).toISOString()).toBe(NOW.toISOString());
   });
 
+  it("a first pull of a quiet feed stores and summarizes its newest issue, even one older than the summary window", async () => {
+    const a = await newUser();
+    const net = web();
+    await subscribeToNewsletter(a, LEDGER, { rpc, fetcher: createWebFetcher(net) });
+    const later = new Date(NOW.getTime() + 10 * 24 * 3600_000); // the newest issue is 10 days old
+    const summarizer = recorder();
+    const result = await run(a, net, summarizer, later);
+    expect(result.feeds.map((f) => [f.outcome, f.stored])).toEqual([["pulled", 1]]);
+    expect((await newsletters(a)).map((n) => n.provider_message_id)).toEqual(["id:ledger-2026-11-23"]);
+    expect(result.summaries).toEqual({ created: 1, failed: 0, deferred: 0 });
+    // The next pull does not reach back for it again: only new issues from here on.
+    const again = await run(a, net, recorder(), new Date(later.getTime() + 3600_000));
+    expect(again.summaries.created).toBe(0);
+  });
+
+  it("onlyNewFeeds (the picker's Get my briefing now) pulls just the feeds never pulled, and leaves the rest alone", async () => {
+    const a = await newUser();
+    const net = web();
+    await subscribeToNewsletter(a, LEDGER, { rpc, fetcher: createWebFetcher(net) });
+    await run(a, net);
+    await subscribeToNewsletter(a, PAYWALL, { rpc, fetcher: createWebFetcher(net) });
+    const before = net.requests.length;
+    const summarizer = recorder();
+    const result = await runPipelineForUser(a, {
+      store,
+      summarizer,
+      webFetcher: createWebFetcher(net),
+      now: () => new Date(NOW.getTime() + 60_000),
+      onlyNewFeeds: true,
+    });
+    expect(result.feeds.map((f) => [f.outcome, f.stored])).toEqual([
+      ["done", 0],
+      ["pulled", 1],
+    ]);
+    expect(net.requests.slice(before).map((q) => q.url.toString())).not.toContain(LEDGER);
+    expect(summarizer.calls.map((c) => c.input.subject)).toHaveLength(1);
+  });
+
   it("the next run sends the validators: a 304 stores nothing; a full re-read stores nothing twice", async () => {
     const a = await newUser();
     const net = web();

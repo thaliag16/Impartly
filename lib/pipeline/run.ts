@@ -88,6 +88,9 @@ export interface PipelineDeps {
   limits?: Partial<PipelineLimits>;
   /** Set by the scheduled pull (lib/schedule). Absent: pull every active source now. */
   schedule?: PipelineSchedule;
+  /** The picker's "Get my briefing now" (lib/feeds/brief-now.ts): pull only web feeds
+   *  never pulled before; everything else waits for the scheduled pull. */
+  onlyNewFeeds?: boolean;
 }
 
 /** The kinds of work a scheduled run budgets time for. */
@@ -232,6 +235,9 @@ export async function runPipelineForUser(userId: string, deps: PipelineDeps): Pr
   let notStarted = 0;
   let summariesNotStarted = 0;
   let retryAt: number | null = null;
+  // The oldest issue stored in this run: it is summarized however old it is (a first pull
+  // takes a quiet feed's newest issue, which may be older than pendingWindowHours).
+  let oldestStored: number | null = null;
   const noteRetry = (iso: string | null | undefined) => {
     const t = iso ? Date.parse(iso) : NaN;
     if (Number.isFinite(t) && (retryAt === null || t < retryAt)) retryAt = t;
@@ -263,6 +269,10 @@ export async function runPipelineForUser(userId: string, deps: PipelineDeps): Pr
     if (s.kind === "mail" ? s.connection.status !== "active" : !s.feed.included) continue;
 
     const last = s.kind === "mail" ? s.connection.lastSyncedAt : s.feed.lastFetchedAt;
+    if (deps.onlyNewFeeds && (s.kind === "mail" || last)) {
+      r.outcome = s.kind === "mail" ? "skipped" : "done";
+      continue;
+    }
     if (schedule) {
       if (last && Date.parse(last) >= schedule.cycleStart.getTime()) {
         r.outcome = "done";
@@ -353,6 +363,8 @@ export async function runPipelineForUser(userId: string, deps: PipelineDeps): Pr
               });
         if (saved.inserted) {
           r.stored++;
+          const t = Date.parse(item.receivedAt);
+          if (Number.isFinite(t) && (oldestStored === null || t < oldestStored)) oldestStored = t;
           if (item.partial) r.partial++;
         } else r.alreadyStored++;
       } catch {
@@ -429,7 +441,8 @@ export async function runPipelineForUser(userId: string, deps: PipelineDeps): Pr
   // Summaries: everything stored recently without a summary at the user's length,
   // including newsletters a previous run stored but could not summarize.
   const length = state.summaryLength;
-  const pendingSince = new Date(runStart.getTime() - limits.pendingWindowHours * 3600_000);
+  const pendingFloor = runStart.getTime() - limits.pendingWindowHours * 3600_000;
+  const pendingSince = new Date(oldestStored === null ? pendingFloor : Math.min(pendingFloor, oldestStored));
   // Ask for one more than allowed, to know whether anything was deferred.
   const pending = await deps.store.pendingSummaries(userId, length, pendingSince, limits.maxSummariesPerRun + 1);
   let chars = 0;

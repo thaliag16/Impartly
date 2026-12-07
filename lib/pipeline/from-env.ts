@@ -3,7 +3,8 @@ import "server-only";
 // Production wiring for the pipeline: the service-role client's RPC for storage, the
 // polite web fetcher for the user's web feeds (one per run, so robots.txt is read once per
 // site), the Gmail adapter for any connected mailbox (optional; tokens from Vault), and
-// the summarizer from SUMMARY_* env. Called by the scheduled pull (lib/schedule/from-env.ts).
+// the summarizer from SUMMARY_* env. Called by the scheduled pull (lib/schedule/from-env.ts)
+// and by the picker's "Get my briefing now" (app/newsletters/actions.ts).
 
 import { gmailAdapterForConnection, createVaultTokenStore } from "../mail";
 import { googleOAuthFromEnv } from "../mail/gmail/oauth";
@@ -16,7 +17,7 @@ import { createRpcPipelineStore } from "./store";
 export async function runPipelineForUserFromEnv(
   userId: string,
   limits?: Partial<PipelineLimits>,
-  options: { schedule?: PipelineSchedule; summaryTimeoutMs?: number } = {},
+  options: { schedule?: PipelineSchedule; summaryTimeoutMs?: number; onlyNewFeeds?: boolean } = {},
 ): Promise<PipelineResult> {
   const rpc = adminRpc(createAdminClient());
   const tokens = createVaultTokenStore(rpc);
@@ -26,6 +27,7 @@ export async function runPipelineForUserFromEnv(
     summarizer,
     limits,
     schedule: options.schedule,
+    onlyNewFeeds: options.onlyNewFeeds,
     webFetcher: createWebFetcher(),
     adapterFor(connection) {
       if (connection.provider !== "gmail") throw new Error(`No adapter for ${connection.provider} yet`);
