@@ -263,4 +263,87 @@ describe.skipIf(!databaseUrl)("briefing loader on real Postgres", () => {
     expect(spoken).toContain("Larkspur Robotics raised 4 million dollars.");
     expect(spoken).not.toMatch(/Other User|switched-off|Old invented news/);
   });
+
+  // ---- Reports (run 54 on, Thalia 2026-12-07): each report is its own briefing ---------
+  describe("with more than one report", () => {
+    const C = randomUUID();
+    const reportOf: Record<string, string> = {};
+    // 18:30Z: the morning report (07:00 UTC) and the evening report (18:00 UTC) are both out.
+    const EVENING_NOW = "2026-11-24T18:30:00Z";
+    const loadReport = (reportId?: string, now = EVENING_NOW) =>
+      loadLatestBriefing(readersFor(C), { leadMinutes: 30, now: new Date(now), reportId });
+
+    beforeAll(async () => {
+      await q("insert into auth.users (id) values ($1)", [C]);
+      await q("insert into public.account_tiers (user_id, tier) values ($1, 'paid')", [C]);
+      await addFeed("M", C, "Morning Ledger"); // goes into the first report, made at 07:00 UTC
+      await addFeed("E", C, "Evening Bulletin");
+      reportOf.morning = (await q("select id from public.reports where user_id = $1", [C])).rows[0].id;
+      reportOf.evening = (
+        await as(db.admin, { kind: "service" }, (run) =>
+          run("select public.reports_create($1, 'Evening', '18:00', 'UTC') as id", [C]),
+        )
+      ).rows[0].id;
+      await q("delete from public.report_feeds where feed_id = $1", [feed.E]);
+      await q("insert into public.report_feeds (report_id, feed_id, user_id) values ($1, $2, $3)", [
+        reportOf.evening,
+        feed.E,
+        C,
+      ]);
+      const add = (key: string, feedKey: string, created: string) =>
+        addIssue(key, C, feedKey, {
+          created,
+          received: created,
+          subject: `Invented ${key}`,
+          summaries: [["brief", `Invented summary ${key}.`]],
+        });
+      await add("m-yesterday-morning", "M", "2026-11-23T06:40:00Z"); // heard in yesterday's morning briefing
+      await add("m-today-morning", "M", "2026-11-24T06:40:00Z");
+      await add("e-yesterday-evening", "E", "2026-11-23T17:40:00Z"); // heard in yesterday's evening briefing
+      await add("e-pulled-in-the-morning", "E", "2026-11-24T06:40:00Z"); // stored by the morning pull
+      await add("e-today-evening", "E", "2026-11-24T17:40:00Z");
+    });
+
+    it("with no choice, plays the first report: its time, its newsletters only", async () => {
+      const out = await loadReport();
+      expect(out.ok).toBe(true);
+      if (!out.ok) return;
+      expect(out.value.reportId).toBe(reportOf.morning);
+      expect(out.value.deliveryAt).toBe("2026-11-24T07:00:00.000Z");
+      expect(ids(out)).toEqual([issue["m-today-morning"]]);
+      expect(out.value.reports).toEqual([
+        { id: reportOf.morning, name: "My briefing" },
+        { id: reportOf.evening, name: "Evening" },
+      ]);
+    });
+
+    it("the evening report has its own time, and every issue of its newsletters since its last delivery", async () => {
+      const out = await loadReport(reportOf.evening);
+      expect(out.ok).toBe(true);
+      if (!out.ok) return;
+      expect(out.value.reportId).toBe(reportOf.evening);
+      expect(out.value.deliveryAt).toBe("2026-11-24T18:00:00.000Z");
+      // Since yesterday's 18:00 delivery: the issue the morning pull stored is not lost.
+      expect(out.value.windowStart).toBe("2026-11-23T18:00:00.000Z");
+      expect(ids(out)).toEqual([issue["e-pulled-in-the-morning"], issue["e-today-evening"]]);
+    });
+
+    it("an unknown or another user's report id falls back to the first report", async () => {
+      for (const other of [randomUUID(), "not-a-uuid"]) {
+        const out = await loadReport(other);
+        expect(out.ok && out.value.reportId).toBe(reportOf.morning);
+      }
+      const outA = await loadLatestBriefing(readersFor(A), { leadMinutes: 30, now: new Date(NOW), reportId: reportOf.evening });
+      expect(outA.ok).toBe(true);
+      if (!outA.ok) return;
+      expect(outA.value.reports).toHaveLength(1);
+      expect(JSON.stringify(outA)).not.toContain("Evening");
+    });
+
+    it("one report: the window is the pull's own, as before", async () => {
+      const out = await load(A);
+      expect(out.ok && out.value.windowStart).toBe("2026-11-24T14:30:00.000Z");
+      expect(out.ok && out.value.reports).toEqual([{ id: expect.any(String), name: "My briefing" }]);
+    });
+  });
 });

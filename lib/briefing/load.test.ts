@@ -109,10 +109,18 @@ describe("loadLatestBriefing", () => {
     expect(t.rpcCalls[0]).toEqual(["delivery_due_at", { p_now: NOW.toISOString(), p_time: "07:00", p_tz: "UTC", p_lead_minutes: 30 }]);
     expect(out).toEqual({
       ok: true,
-      value: { deliveryAt: "2026-11-24T15:00:00.000Z", windowStart: "2026-11-24T14:30:00.000Z", feedOrder: [], items: [] },
+      value: {
+        deliveryAt: "2026-11-24T15:00:00.000Z",
+        windowStart: "2026-11-24T14:30:00.000Z",
+        feedOrder: [],
+        items: [],
+        // No reports yet (run 56): no report to name.
+        reportId: null,
+        reports: [],
+      },
     });
     // No issues: no summary or feed read.
-    expect(t.reads).toEqual(["user_settings", "newsletters"]);
+    expect(t.reads).toEqual(["user_settings", "reports", "report_feeds", "newsletters"]);
   });
 
   it("picks the user's length, else the newest; names from the feed, else the sender; skips switched-off and unsummarized", async () => {
@@ -150,7 +158,7 @@ describe("loadLatestBriefing", () => {
     ]);
   });
 
-  it.each(["user_settings", "newsletters", "summaries", "web_feeds", "rpc"])("a failed read (%s) fails the load", async (failOn) => {
+  it.each(["user_settings", "reports", "report_feeds", "newsletters", "summaries", "web_feeds", "rpc"])("a failed read (%s) fails the load", async (failOn) => {
     const t = readers({ newsletters: [issue(I1, F1, "2026-11-24T10:00:00Z")] }, { failOn });
     expect(await loadLatestBriefing(t.readers, { leadMinutes: 30, now: NOW })).toEqual({ ok: false, error: "load_failed" });
   });

@@ -18,9 +18,11 @@
 //   * GET  /rest/v1/account_tiers      the signed-in user's own tier row (no row: free); the
 //                                      free limit of 3 is applied in feeds_subscribe and
 //                                      feeds_set_included, refused with code IMP01 like the SQL
+//   * GET  /rest/v1/reports, /rest/v1/report_feeds   the signed-in user's own reports and
+//                                      which newsletters each holds, as seeded (run 56)
 //   * any other GET /rest/v1/<table>   [] for a signed-in user (no database here)
 // Test controls (not part of Supabase): POST /__e2e/reset, POST /__e2e/exhaust-rate-limit,
-// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier }: invented rows for
+// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier, reports }: invented rows for
 // one user), GET /__e2e/state. The SQL these stand in for is tested on real Postgres in tests/db/.
 
 import { randomUUID } from "node:crypto";
@@ -41,6 +43,8 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
   let summaries = []; // { newsletter_id, user_id, length, summary_text, created_at }
   let renderLog = []; // { id, user_id, delivery_at, voice, speed, chars, ..., device_class, created_at }
   let tiers = []; // { user_id, tier }: no row means free (run 53)
+  let reports = []; // { id, user_id, name, delivery_time ("07:00:00"), timezone, created_at } (run 56)
+  let reportFeeds = []; // { report_id, feed_id, user_id }
   let exhausted = false;
   const calls = [];
 
@@ -52,6 +56,8 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     summaries = [];
     renderLog = [];
     tiers = [];
+    reports = [];
+    reportFeeds = [];
     exhausted = false;
     calls.length = 0;
   };
@@ -140,6 +146,10 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       }
       for (const x of body.summaries ?? []) summaries.push({ length: "brief", created_at: now, ...x, user_id });
       if (body.tier) tiers.push({ user_id, tier: body.tier });
+      for (const { feed_ids = [], ...r } of body.reports ?? []) {
+        reports.push({ name: "My briefing", delivery_time: "07:00:00", timezone: "UTC", created_at: now, ...r, user_id });
+        for (const feed_id of feed_ids) reportFeeds.push({ report_id: r.id, feed_id, user_id });
+      }
       return json(200, { ok: true });
     }
     if (url.pathname === "/__e2e/state" && request.method === "GET") {
@@ -193,6 +203,8 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       if (url.pathname === "/rest/v1/newsletters") return json(200, query(newsletters, url, userId));
       if (url.pathname === "/rest/v1/summaries") return json(200, query(summaries, url, userId));
       if (url.pathname === "/rest/v1/account_tiers") return json(200, query(tiers, url, userId));
+      if (url.pathname === "/rest/v1/reports") return json(200, query(reports, url, userId));
+      if (url.pathname === "/rest/v1/report_feeds") return json(200, query(reportFeeds, url, userId));
       return json(200, []);
     }
     return json(405, { message: "not supported by the fake" });
