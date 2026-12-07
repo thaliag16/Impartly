@@ -18,6 +18,10 @@ export interface ListenData {
   voice: BriefingVoice;
   speed: number;
   deliveryAt: string;
+  /** Nothing in the latest briefing, and how many newsletters are switched on (run 45:
+   *  the empty briefing offers "Get my briefing now", or the picker when none are on). */
+  empty: boolean;
+  feedsOn: number;
 }
 
 export async function loadListenData(client: SupabaseClient): Promise<ListenData | null> {
@@ -27,13 +31,22 @@ export async function loadListenData(client: SupabaseClient): Promise<ListenData
   } catch {
     return null; // the server's Supabase key is not configured
   }
-  const [briefing, settings] = await Promise.all([
+  const [briefing, settings, feedsRead] = await Promise.all([
     loadLatestBriefing({ user: client, rpc }, { leadMinutes: leadMinutesFromEnv(process.env.PULL_LEAD_MINUTES) }),
     loadListenSettings(client),
+    client.from("web_feeds").select("included"),
   ]);
   if (!briefing.ok) return null;
   const { voice, speed } = settings ?? DEFAULT_LISTEN_SETTINGS;
-  return { script: scriptFor(briefing.value), voice, speed, deliveryAt: briefing.value.deliveryAt };
+  const feedsOn = ((feedsRead.data ?? []) as { included: boolean }[]).filter((f) => f.included).length;
+  return {
+    script: scriptFor(briefing.value),
+    voice,
+    speed,
+    deliveryAt: briefing.value.deliveryAt,
+    empty: briefing.value.items.length === 0,
+    feedsOn,
+  };
 }
 
 /** UI tests only: render with the stand-in tone renderer instead of Kokoro (no model download). */
