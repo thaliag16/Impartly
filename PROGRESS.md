@@ -1,12 +1,12 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 47) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 48) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
 ### Phase 3 tracking (started 2026-12-05 on Thalia's "Start Phase 3")
-- [ ] Tap to interrupt, ask, hear an answer, resume at the same sentence (pieces: answer route, run 38, PR open; end of speech, run 39, PR open; on-device transcription, run 40, PR open; speaking the streamed answer and resuming, run 41, PR open. Works end to end with stand-ins; not yet tried with the real model and real voice)
+- [x] Tap to interrupt, ask, hear an answer, resume at the same sentence: ticked in run 48 on CI evidence (the scripted-mic and fake-mic UI tests in `e2e/listen.e2e.ts` pass on PRs #62 to #70: Ask pauses, the question is transcribed, the stand-in answer is spoken with its source, and the briefing resumes on the same sentence). **Not yet tried with the real answer model, the real Moonshine model on a phone, or a real voice**; that is Thalia's check below (pieces: answer route, run 38, PR open; end of speech, run 39, PR open; on-device transcription, run 40, PR open; speaking the streamed answer and resuming, run 41, PR open. Works end to end with stand-ins; not yet tried with the real model and real voice)
 - [ ] Median time from end of question to first answer audio < 5 s over 20 test questions (harness and 20 questions built in run 42, PR open; the free stand-in run is in CI's models job; the real measurement waits for Thalia's go)
-- [ ] Answers cite sources; web searches per answer never exceed `MAX_SEARCHES_PER_ANSWER` (server side done in run 38: web search is the only tool, capped by its own `max_uses`, and a result over the cap is refused; the player says the sources after each answer since run 41)
+- [x] Answers cite sources; web searches per answer never exceed `MAX_SEARCHES_PER_ANSWER`: ticked in run 48 on CI evidence (`lib/answer/answer.test.ts`: web search is the only tool, its `max_uses` is the cap, a reply that used more searches than the cap is refused; the player says "Source: ..." after every answer, checked in the UI tests). **Not yet checked against the real model** (server side done in run 38: web search is the only tool, capped by its own `max_uses`, and a result over the cap is refused; the player says the sources after each answer since run 41)
 
 ### Phase 3 plan, in order (one item per pass)
 1. Run 38: `/api/answer`, the answer provider and its prompt (done, PR open).
@@ -14,7 +14,19 @@ Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the sess
 3. Run 40: a Moonshine worker transcribes the recorded question on the phone (no audio leaves the phone), pinned and verified like the Kokoro worker (done, PR open).
 4. Run 41: send the question, stream the answer, speak its first sentence as soon as it arrives (loading screen "Looking that up" meanwhile), say the sources, resume at the same sentence (done, PR open).
 5. Run 42: the 20 test questions and a latency harness (end of question to first answer audio), with timings logged; the real-model run spends money, so it waits for Thalia's go and a budget (harness done, PR open; real run not started).
-6. Then: a daily cap on answers per user (cost guard), if the cost questions below call for one.
+6. Run 47: a daily cap on answers per user (cost guard), 10 a day (done, PR #70; migration applied 2026-12-07).
+7. Run 48: "Phase 3 ready for Thalia to try", below.
+
+### Phase 3 ready for Thalia to try (run 48)
+The two items CI can prove are ticked above. The latency item and "Answers are good enough that I keep asking questions" need the real model, so they need you. Nothing below has been tried with the real model or on a real iPhone. Do these in order:
+1. **Merge the open PRs, in order.** The main chain is #52, #53, #54, #57, #58, #59, #60, #61, #62, #63, #64, #66, #68, #69, #70. Each one is built on the one before it. Merge #52 into `main` first, then each next one. If a PR's base still shows an older branch, change its base to `main` (Edit, next to its title) before merging. Separately: #55, then #56 (the cron change and the Phase 3 research note). #42 (summary cost) and the Dependabot PRs are not needed for answers.
+2. **Apply one migration.** `supabase/migrations/20261205120000_cron_skip_idle.sql` (from #55) is not applied yet (checked in your SQL editor on 2026-12-07). The answer-cap migration is already applied.
+3. **Vercel env vars, then redeploy.** Add `ANTHROPIC_API_KEY` yourself (Production). **Paid dependency:** each answer bills the Claude API, about $0.011 with one web search (run 38 estimate). `MAX_SEARCHES_PER_ANSWER` (2) and `MAX_ANSWERS_PER_DAY` (10) already default to what you chose; add them only to change them. Without the key, Ask says "Answers are not set up on this server yet."
+4. **Web search in the Claude Console.** Web search is an organization setting there. If it is off, answers that need the web will fail; answers from the newsletter alone still work.
+5. **On your iPhone, `/listen`, on Wi-Fi.** The first Ask downloads the speech-recognition model once (about 154 MB; kept in the phone's storage after that). Start the briefing, tap Ask, and after the Bell ask something about the sentence you just heard, for example "Who led that round?" Stop talking: it should stop listening after about half a second of silence, show "Looking that up", then speak a short answer, say "Source: ...", and resume the briefing at the start of the same sentence. Then ask one question that needs the web (for example what a company's stock did today).
+6. **What to send me.** For each question: roughly how long from when you stopped talking to the first word of the answer (the target is under 5 seconds), whether it heard you right, and whether the answer was right and useful. Anything that sounded wrong.
+7. **The 20-question latency run** (optional, about $1 or less): add the `ANTHROPIC_API_KEY` repository secret, then Actions > "Answer latency" > Run workflow. It measures the < 5 s item on the real model.
+8. Then keep using it, and tick "Answers are good enough that I keep asking questions" in GOAL.md when they are.
 
 ### Phase 2 tracking
 Agent-checkable (GOAL.md Phase 2)
@@ -186,6 +198,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 48
+- Picked (Thalia said "continue"): every Phase 3 plan item is built (runs 38 to 47), and what is left needs Thalia (the real model, her iPhone, the paid latency run). So, as run 26 did for Phase 2: tick what CI proves and write one ordered checklist for her. Branch `agent/phase3-try-it` (stacked on #70). No code, so no new test.
+- Ticked (PROGRESS only; agents do not edit GOAL.md): "Tap to interrupt, ask, hear an answer, resume at the same sentence" and "Answers cite sources; web searches per answer never exceed `MAX_SEARCHES_PER_ANSWER`", both on CI evidence and both marked as not yet tried with the real model. Not ticked: the < 5 s latency item (only the free stand-in has been measured).
+- Checked first, in Thalia's Supabase SQL editor (read-only queries): run 34's `cron_skip_idle` migration is not applied (its PR is open); run 28's `render_log.render_path` is. Open PRs listed with `gh pr list` for the merge order.
+- New packages: none. Paid dependency: none new (the checklist flags the existing Claude API key as paid). Secret: none. Table: none.
 ### 2026-12-07 run 47
 - Picked (Thalia said "Daily answer cap"): a per-user daily limit on spoken answers, so the paid answer model cannot run up a bill. Branch `agent/phase3-answer-cap` (stacked on #69).
 - Tests first (all failed before the change):
