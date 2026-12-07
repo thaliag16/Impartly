@@ -18,8 +18,13 @@ const post = (body: unknown, headers: Record<string, string> = { origin: ORIGIN 
 
 function deps(over: Partial<AnswerRouteDeps> = {}) {
   const asked: { question: string; ctx: AnswerContext; userId?: string }[] = [];
+  const taken: string[] = [];
   const d: AnswerRouteDeps = {
     getUser: async () => ({ id: "user-1" }),
+    takeAnswer: async (userId) => {
+      taken.push(userId);
+      return { allowed: true, used: taken.length };
+    },
     newsletter: async (_req, _user, id) => (id === ID ? CTX : null),
     answerer: () => async (question, ctx, opts) => {
       asked.push({ question, ctx });
@@ -30,7 +35,7 @@ function deps(over: Partial<AnswerRouteDeps> = {}) {
     },
     ...over,
   };
-  return { d, asked };
+  return { d, asked, taken };
 }
 
 const lines = async (res: Response) =>
@@ -93,5 +98,42 @@ describe("handleAnswer", () => {
     const res = await handleAnswer(post({ question: "How much?", newsletterId: ID }), d);
     const out = await lines(res);
     expect(out).toEqual([{ type: "error", message: "Could not answer that. Try again." }]);
+  });
+});
+
+describe("the daily answer cap (run 47: a cost guard)", () => {
+  it("takes one answer from today's allowance for a valid question about the user's own newsletter", async () => {
+    const { d, taken } = deps();
+    const res = await handleAnswer(post({ question: "How much?", newsletterId: ID }), d);
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(taken).toEqual(["user-1"]);
+  });
+
+  it("counts nothing for a bad request, a newsletter that is not theirs, or answers not set up", async () => {
+    for (const [body, over] of [
+      [{ question: "", newsletterId: ID }, {}],
+      [{ question: "How much?", newsletterId: "22222222-2222-4222-8222-222222222222" }, {}],
+      [{ question: "How much?", newsletterId: ID }, { answerer: () => null }],
+    ] as const) {
+      const { d, taken } = deps(over);
+      await handleAnswer(post(body), d);
+      expect(taken).toEqual([]);
+    }
+  });
+
+  it("past today's cap: 429 daily_limit, and the model is never asked", async () => {
+    const { d, asked } = deps({ takeAnswer: async () => ({ allowed: false, used: 10 }) });
+    const res = await handleAnswer(post({ question: "How much?", newsletterId: ID }), d);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "daily_limit" });
+    expect(asked).toEqual([]);
+  });
+
+  it("if the allowance cannot be checked, it refuses (fails closed) without asking the model", async () => {
+    const { d, asked } = deps({ takeAnswer: async () => Promise.reject(new Error("db down")) });
+    const res = await handleAnswer(post({ question: "How much?", newsletterId: ID }), d);
+    expect(res.status).toBe(500);
+    expect(asked).toEqual([]);
   });
 });

@@ -496,7 +496,9 @@ export function PlayerView({
         answerNote =
           error instanceof AnswerFetchError && error.kind === "not_configured"
             ? "Answers are not set up on this server yet."
-            : "I could not answer that. Try again.";
+            : error instanceof AnswerFetchError && error.kind === "daily_limit"
+              ? "You have used today's answers. They reset at midnight UTC."
+              : "I could not answer that. Try again.";
       }
       setLoading(null);
     }

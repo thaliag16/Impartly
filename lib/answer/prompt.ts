@@ -19,6 +19,15 @@ export function searchCapFromEnv(raw: string | undefined): number {
   return Math.min(Math.max(Number(raw), 0), MAX_SEARCH_CAP);
 }
 
+export const DEFAULT_ANSWERS_PER_DAY = 10;
+const MAX_ANSWERS_PER_DAY = 200;
+
+/** MAX_ANSWERS_PER_DAY: spoken answers per user per UTC day, a whole number held to 0..200. */
+export function answersPerDayFromEnv(raw: string | undefined): number {
+  if (raw === undefined || !/^-?\d+$/.test(raw.trim())) return DEFAULT_ANSWERS_PER_DAY;
+  return Math.min(Math.max(Number(raw), 0), MAX_ANSWERS_PER_DAY);
+}
+
 export const ANSWER_SYSTEM = [
   "You answer a listener's spoken question about a newsletter they are hearing as audio.",
   "Your answer is read aloud, so write two to four short spoken sentences: plain words, no markdown, no lists, no URLs, no symbols that do not read aloud.",

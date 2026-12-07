@@ -3,8 +3,10 @@
 import type { AnswerEvent, AnswerResult } from "./types";
 
 export class AnswerFetchError extends Error {
-  constructor(readonly kind: "not_configured" | "failed") {
-    super(kind === "not_configured" ? "Answers are not set up" : "Could not answer that");
+  constructor(readonly kind: "not_configured" | "daily_limit" | "failed") {
+    super(
+      kind === "not_configured" ? "Answers are not set up" : kind === "daily_limit" ? "Today's answers are used up" : "Could not answer that",
+    );
     this.name = "AnswerFetchError";
   }
 }
@@ -25,6 +27,7 @@ export async function fetchAnswer(options: {
   }).catch(() => null);
   if (!response) throw new AnswerFetchError("failed");
   if (response.status === 503) throw new AnswerFetchError("not_configured");
+  if (response.status === 429) throw new AnswerFetchError("daily_limit");
   if (!response.ok || !response.body) throw new AnswerFetchError("failed");
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

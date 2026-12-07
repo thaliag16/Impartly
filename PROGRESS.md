@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 46) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 47) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -128,6 +128,7 @@ Your iPhone check, "Tap-to-ask plays and records cleanly on a real iPhone":
 4. If all is well, tick "Tap-to-ask plays and records cleanly on a real iPhone" in GOAL.md.
 
 ## Questions for Thalia
+- **Apply the answer-cap migration, and pick a daily cap? New (run 47).** Apply `supabase/migrations/20261207120000_answer_usage.sql` to the Supabase project (as with earlier migrations). Until it is applied, every spoken question gets "I could not answer that", because the server refuses to answer when it cannot count. The cap is `MAX_ANSWERS_PER_DAY` in Vercel, default **10 per user per day (UTC)**: at about $0.011 an answer, at most about $3.30 a month per user if used every day; 5 keeps one heavy user inside the $1.90 left. 0 turns answers off. Say a number, or keep 10.
 - **Run the real answer latency measurement?** (run 42) It asks the answer model the 20 test questions once, at about $1 or less per run (estimate; see run 42). To run it: add the `ANTHROPIC_API_KEY` repository secret (Settings > Secrets and variables > Actions), then Actions > "Answer latency" > Run workflow. Nothing runs or spends until you do both.
 - **Phase 3 answers: three choices set provisionally (run 38). New.** (1) Model: Claude Haiku 5.5, the cheapest (about $0.011 per answer with one search, about 170 answers a month in the $1.90 left; Sonnet 5.5 would be about 60). (2) `MAX_SEARCHES_PER_ANSWER` stays 2 (set 1 in Vercel to halve the worst case). (3) No spoken "Let me check" filler yet; it comes back as a question if the first answer audio misses 5 s on your iPhone. Say if you want any of these different.
 - **The loading screen (run 36) has no mockup of its own. New, look call, set provisionally.** It follows the Listening mockup: mocha green, a Silkscreen status row, an hourglass tile inside a dashed sage frame and a blush frame, a Pixelify title, a 10-block sand progress bar and one DM Sans line. The tile is blush, not watermelon as in Listening, because the loading screen has no action and watermelon marks the one main action. OK?
@@ -184,6 +185,16 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 47
+- Picked (Thalia said "Daily answer cap"): a per-user daily limit on spoken answers, so the paid answer model cannot run up a bill. Branch `agent/phase3-answer-cap` (stacked on #69).
+- Tests first (all failed before the change):
+  - `lib/routes/answer.test.ts`: a valid question takes one answer from today's allowance; a bad request, someone else's newsletter or answers not set up take none; past the cap the route returns 429 `daily_limit` and the model is never asked; if the count cannot be read it refuses (500) without asking the model.
+  - `lib/answer/answer.test.ts`: `MAX_ANSWERS_PER_DAY` is a whole number held to 0..200, default 10. `lib/answer/speak.test.ts`: a 429 becomes the `daily_limit` error.
+  - `tests/db/answer-usage.test.ts` on real Postgres: counts up to the cap and then refuses, users kept apart, a raised cap allows more, a cap of 0 counts nothing, a new UTC day starts again, 8 questions at once never pass a cap of 5, only the server can count, and users read only their own counts and cannot change them. `tests/db/rls.test.ts` now covers the new table.
+- Built: migration `20261207120000_answer_usage.sql` (table `answer_usage`, one row per user per UTC day, RLS on, read-own only; function `answer_take`, server-only, counts atomically). The route counts after the newsletter check and before the model; the real dependency calls `answer_take` with the service role (skipped for the UI-test stand-in, which costs nothing). The player says "You have used today's answers. They reset at midnight UTC." `.env.example` gains `MAX_ANSWERS_PER_DAY=10`.
+- **Not applied to Supabase**; that is Thalia's step (Questions).
+- Checks (local): typecheck, lint, secret scan (0) pass; unit tests 1063/1063; DB tests 241/241; Listen UI tests 11/11.
+- New packages: none. Paid dependency: none (it limits one). Secret: none. Table: `answer_usage`, with RLS.
 ### 2026-12-07 run 46
 - Picked (Thalia said "continue"): the home page, following her "i need to make sure the app is intuitive and simple to follow". Home was the same for everyone, still said "So far: ... the Phase 0 audio test", and always made "Pick newsletters" the main action. Branch `agent/home-next-step` (stacked on #68).
 - Tests first (both failed on the old page), `e2e/home.e2e.ts`: three numbered steps under "How it works" (Pick newsletters, Get your briefing, Listen and ask); with nothing picked, step 1 says "Start here." and the one watermelon action is **Pick newsletters**, which opens the picker; with two newsletters on, step 1 says "2 newsletters on." and the main action is **Listen to your briefing**, which opens /listen, with **Change newsletters** beside it; axe and the one-watermelon rule hold in both.

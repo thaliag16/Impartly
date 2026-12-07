@@ -16,6 +16,8 @@ export interface AnswerRouteDeps {
   newsletter(request: NextRequest, userId: string, newsletterId: string): Promise<AnswerContext | null>;
   /** Null when answers are not configured (no API key). */
   answerer(): Answerer | null;
+  /** Counts one answer against today's allowance (UTC); allowed is false past the cap. */
+  takeAnswer(userId: string): Promise<{ allowed: boolean; used: number }>;
 }
 
 const json = (body: unknown, status: number) =>
@@ -40,6 +42,11 @@ export async function handleAnswer(request: NextRequest, deps: AnswerRouteDeps):
   if (!answer) return json({ error: "answers are not set up" }, 503);
   const ctx = await deps.newsletter(request, user.id, id).catch(() => null);
   if (!ctx) return json({ error: "not found" }, 404);
+  // Run 47: a cost guard. Counted only for a question that will reach the model; if the
+  // count cannot be read, refuse rather than answer without a limit.
+  const allowance = await deps.takeAnswer(user.id).catch(() => null);
+  if (!allowance) return json({ error: "could not check today's answers" }, 500);
+  if (!allowance.allowed) return json({ error: "daily_limit" }, 429);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

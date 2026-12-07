@@ -123,6 +123,14 @@ const TABLES: TableSpec[] = [
       "id, user_id, delivery_at, voice, speed, chars, sentences, rendered, cached, audio_seconds, rendered_audio_seconds, render_seconds, device_class, created_at, render_path",
     update: ["render_seconds", 1],
   },
+  {
+    // One row per user per UTC day (the key here addresses the one seeded row per user).
+    name: "answer_usage",
+    access: "own-read",
+    key: "user_id",
+    readCols: "user_id, day, answers",
+    update: ["answers", 0],
+  },
 ];
 
 const RENDER_LOG_INSERT =
@@ -181,6 +189,9 @@ describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
         )
       ).rows[0].id;
       ids[label].render_log = (await q(`${RENDER_LOG_INSERT} returning id`, [id])).rows[0].id;
+      ids[label].answer_usage = (
+        await q("insert into public.answer_usage (user_id, day, answers) values ($1, current_date, 1) returning user_id", [id])
+      ).rows[0].user_id;
     }
     for (const t of TABLES) rows[t.name] = { A: ids.A[t.name], B: ids.B[t.name] };
 
@@ -207,6 +218,10 @@ describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
         [owner, owner === A ? ids.A.newsletters : ids.B.newsletters],
       ],
       render_log: (owner) => [RENDER_LOG_INSERT, [owner]],
+      answer_usage: (owner) => [
+        "insert into public.answer_usage (user_id, day, answers) values ($1, date '2020-01-01' + $2::int, 1)",
+        [owner, Math.floor(Math.random() * 3000)],
+      ],
     };
   }, 60_000);
 
