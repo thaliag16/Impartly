@@ -130,6 +130,9 @@ export async function previewNewsletter(userId: string, rawQuery: unknown, deps:
   }
 }
 
+/** The free plan's limit, refused in SQL (SQLSTATE IMP01; adminRpc puts the code in the message). */
+const isFreeLimit = (error: unknown) => error instanceof Error && error.message.endsWith("(IMP01)");
+
 export async function addNewsletter(userId: string, rawQuery: unknown, deps: PickerDeps): Promise<AddOutcome> {
   const query = validateQuery(rawQuery);
   if (!query) return { ok: false, error: "invalid_input" };
@@ -141,8 +144,8 @@ export async function addNewsletter(userId: string, rawQuery: unknown, deps: Pic
     if (!r.ok) return { ok: false, error: discoveryError(r as Extract<DiscoveryResult, { ok: false }>, query) };
     const added = r as Extract<typeof r, { ok: true }>;
     return { ok: true, feedId: added.feedId, title: added.feed.title, inserted: added.inserted };
-  } catch {
-    return { ok: false, error: "failed" };
+  } catch (error) {
+    return { ok: false, error: isFreeLimit(error) ? "free_limit" : "failed" };
   }
 }
 
@@ -152,8 +155,8 @@ export async function setFeedIncluded(userId: string, rawFeedId: unknown, rawInc
   try {
     const ok = await deps.rpc("feeds_set_included", { p_user_id: userId, p_feed_id: feedId, p_included: rawIncluded });
     return ok === true ? { ok: true } : { ok: false, error: "not_yours" };
-  } catch {
-    return { ok: false, error: "failed" };
+  } catch (error) {
+    return { ok: false, error: isFreeLimit(error) ? "free_limit" : "failed" };
   }
 }
 

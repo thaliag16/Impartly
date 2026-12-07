@@ -319,6 +319,40 @@ describe("addNewsletter", () => {
   });
 });
 
+describe("the free plan's limit (run 53)", () => {
+  // adminRpc turns the SQL refusal (SQLSTATE IMP01) into this message.
+  const atLimit = (base: FakeRpc): FakeRpc => ({
+    ...base,
+    rpc: async (fn, args) => {
+      if (fn === "feeds_subscribe" || fn === "feeds_set_included") {
+        base.calls.push({ fn, args });
+        throw new Error(`${fn} failed (IMP01)`);
+      }
+      return base.rpc(fn, args);
+    },
+  });
+
+  it("adding a 4th newsletter on free says so", async () => {
+    const r = atLimit(fakeRpc());
+    expect(await addNewsletter(USER, "invented-ledger", deps(ledgerWeb(), r))).toEqual({ ok: false, error: "free_limit" });
+  });
+
+  it("switching a 4th one on, on free, says so; switching off never hits it", async () => {
+    const r = atLimit(fakeRpc());
+    expect(await setFeedIncluded(USER, FEED, true, r)).toEqual({ ok: false, error: "free_limit" });
+  });
+
+  it("other database errors stay a plain failure", async () => {
+    const r = fakeRpc();
+    r.fail = true;
+    expect(await setFeedIncluded(USER, FEED, true, r)).toEqual({ ok: false, error: "failed" });
+  });
+
+  it("the message names the limit and the way out", () => {
+    expect(ERROR_MESSAGES.free_limit).toBe("The free plan includes up to 3 newsletters. Switch one off to add another.");
+  });
+});
+
 describe("setFeedIncluded and removeFeed", () => {
   it("call the server-only functions with the user's id for their own feed", async () => {
     const r = fakeRpc();

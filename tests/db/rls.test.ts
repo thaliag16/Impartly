@@ -131,6 +131,14 @@ const TABLES: TableSpec[] = [
     readCols: "user_id, day, answers",
     update: ["answers", 0],
   },
+  {
+    // Set by hand by the project owner (run 53); users only read their own.
+    name: "account_tiers",
+    access: "own-read",
+    key: "user_id",
+    readCols: "user_id, tier",
+    update: ["tier", "paid"],
+  },
 ];
 
 const RENDER_LOG_INSERT =
@@ -192,6 +200,9 @@ describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
       ids[label].answer_usage = (
         await q("insert into public.answer_usage (user_id, day, answers) values ($1, current_date, 1) returning user_id", [id])
       ).rows[0].user_id;
+      ids[label].account_tiers = (
+        await q("insert into public.account_tiers (user_id, tier) values ($1, 'free') returning user_id", [id])
+      ).rows[0].user_id;
     }
     for (const t of TABLES) rows[t.name] = { A: ids.A[t.name], B: ids.B[t.name] };
 
@@ -221,6 +232,11 @@ describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
       answer_usage: (owner) => [
         "insert into public.answer_usage (user_id, day, answers) values ($1, date '2020-01-01' + $2::int, 1)",
         [owner, Math.floor(Math.random() * 3000)],
+      ],
+      // One row per user: the seeded row is there, so this sets it (as the owner would by hand).
+      account_tiers: (owner) => [
+        "insert into public.account_tiers (user_id, tier) values ($1, 'paid') on conflict (user_id) do update set tier = excluded.tier",
+        [owner],
       ],
     };
   }, 60_000);
