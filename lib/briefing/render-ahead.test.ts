@@ -6,6 +6,7 @@ import {
   cacheApiClipStore,
   clipKey,
   memoryClipStore,
+  prepareClips,
   pruneClips,
   renderAhead,
   scriptClipKeys,
@@ -227,5 +228,82 @@ describe("cacheApiClipStore pruning", () => {
     expect(await store.get(old)).toBeUndefined();
     expect(await store.get(kept)).toEqual(clip);
     expect(entries.has("https://impartly.invalid/other/thing")).toBe(true);
+  });
+});
+
+describe("prepareClips: each clip hashed once and read once (run 31)", () => {
+  /** Counts digests, so a test can see how often sentence keys are hashed. */
+  function countingSubtle() {
+    let digests = 0;
+    const counted = {
+      digest: (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+        digests++;
+        return subtle.digest(algorithm, data);
+      },
+    } as unknown as SubtleCrypto;
+    return { subtle: counted, digests: () => digests };
+  }
+  function countingStore() {
+    const inner = memoryClipStore();
+    const counts = { get: 0, put: 0 };
+    const store = {
+      ...inner,
+      get: (key: string) => {
+        counts.get++;
+        return inner.get(key);
+      },
+      put: (key: string, clip: AudioClip) => {
+        counts.put++;
+        return inner.put(key, clip);
+      },
+    };
+    return { store, counts };
+  }
+
+  it("a first render hashes each sentence once, reads nothing back, and returns the clips in play order", async () => {
+    const { store, counts } = countingStore();
+    const counter = countingSubtle();
+    const fake = createFakeRenderer();
+    const prepared = await prepareClips(script, { voice: "af_heart", speed: 1, store, render: fake.render, subtle: counter.subtle });
+    const n = script.sentences.length;
+    expect(counter.digests()).toBe(n);
+    expect(counts.get).toBe(n); // the one cache check per sentence, nothing read back after
+    expect(counts.put).toBe(n);
+    expect(prepared.clips).toHaveLength(n);
+    prepared.clips.forEach((clip, i) => expect(clip.samples.length).toBe(fake.samplesFor(script.sentences[i].text, 1)));
+    expect(prepared.keys).toEqual(await scriptClipKeys(script, { voice: "af_heart", speed: 1, subtle }));
+    expect(prepared.report.rendered).toBe(n);
+  });
+
+  it("a reload reads each stored clip exactly once and renders nothing", async () => {
+    const { store, counts } = countingStore();
+    const fake = createFakeRenderer();
+    const options = { voice: "bm_daniel" as const, speed: 1.25, store, render: fake.render, subtle };
+    const first = await prepareClips(script, options);
+    const calls = fake.calls.length;
+    counts.get = 0;
+    const counter = countingSubtle();
+    const again = await prepareClips(script, { ...options, subtle: counter.subtle });
+    expect(fake.calls.length).toBe(calls);
+    expect(counts.get).toBe(script.sentences.length);
+    expect(counter.digests()).toBe(script.sentences.length);
+    expect(again.clips).toEqual(first.clips);
+    expect(again.report.cached).toBe(script.sentences.length);
+  });
+
+  it("cacheApiClipStore opens its cache once, however many clips it reads and writes", async () => {
+    const entries = new Map<string, Response>();
+    const cache = {
+      match: async (key: string) => entries.get(key)?.clone(),
+      put: async (key: string, response: Response) => void entries.set(key, response),
+      keys: async () => [...entries.keys()].map((url) => new Request(url)),
+      delete: async (key: string) => entries.delete(key),
+    };
+    let opens = 0;
+    const storage = { open: async () => (opens++, cache) } as unknown as CacheStorage;
+    const store = cacheApiClipStore(storage, "impartly-briefing-audio-v1");
+    await prepareClips(script, { voice: "af_heart", speed: 1, store, render: createFakeRenderer().render, subtle });
+    await pruneClips(store, new Set());
+    expect(opens).toBe(1);
   });
 });

@@ -11,7 +11,8 @@
 //
 // Memory: 16-bit mono at Kokoro's 24 kHz is about 2.9 MB per minute of briefing.
 //
-// Pure apart from loadClips (which reads the clip store): tested in queue.test.ts.
+// Pure apart from loadClips (which reads the clip store; the player gets its clips from
+// prepareClips instead, so nothing is read twice): tested in queue.test.ts.
 
 import type { BriefingVoice } from "../speech/pins";
 import { clipKey, type AudioClip, type ClipStore } from "./render-ahead";
