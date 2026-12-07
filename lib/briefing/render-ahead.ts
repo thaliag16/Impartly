@@ -54,6 +54,8 @@ export interface RenderReport {
 }
 
 export const MIN_SPEED = 0.5;
+/** How many sentences prepareClips hands the renderer ahead of the store. */
+export const RENDER_LOOKAHEAD = 3;
 export const MAX_SPEED = 2;
 /** Bumped when the renderer's output for the same text, voice and speed changes. */
 const CLIP_VERSION = "kokoro-v1";
@@ -103,30 +105,66 @@ export async function prepareClips(script: BriefingScript, options: RenderOption
     realTimeFactor: 0,
   };
   const total = script.sentences.length;
-  const clips: AudioClip[] = [];
+  const clips: AudioClip[] = new Array(total);
   const keys = new Set<string>();
+  let done = 0;
 
-  for (const sentence of script.sentences) {
-    signal?.throwIfAborted();
-    report.characters += sentence.text.length;
-    const key = await clipKey(subtle, sentence.text, voice, speed);
-    keys.add(key);
-    const kept = await store.get(key);
-    if (kept) {
-      report.cached++;
-      report.audioSeconds += kept.samples.length / kept.sampleRate;
-      clips.push(kept);
-    } else {
-      const { clip, seconds } = await render(sentence.text, voice, speed, signal);
-      await store.put(key, clip);
-      const length = clip.samples.length / clip.sampleRate;
-      report.rendered++;
-      report.renderSeconds += seconds;
-      report.audioSeconds += length;
-      report.renderedAudioSeconds += length;
-      clips.push(clip);
+  // Renders run ahead of the store (run 32): up to RENDER_LOOKAHEAD sentences are with the
+  // renderer at once, so the worker starts the next sentence the moment it finishes one
+  // instead of waiting for this thread to hash, write the clip and ask again. The worker
+  // still renders one at a time, in order. A failure or an abort cancels the rest.
+  const inner = new AbortController();
+  const stop = () => inner.abort(signal?.reason);
+  signal?.addEventListener("abort", stop, { once: true });
+  type InFlight = { index: number; key: string; result: Promise<{ clip: AudioClip; seconds: number }> };
+  const inFlight: InFlight[] = [];
+
+  async function finish(entry: InFlight): Promise<void> {
+    const { clip, seconds } = await entry.result;
+    await store.put(entry.key, clip);
+    const length = clip.samples.length / clip.sampleRate;
+    report.rendered++;
+    report.renderSeconds += seconds;
+    report.audioSeconds += length;
+    report.renderedAudioSeconds += length;
+    clips[entry.index] = clip;
+    onProgress?.(++done, total);
+  }
+
+  try {
+    for (let index = 0; index < total; index++) {
+      const sentence = script.sentences[index];
+      signal?.throwIfAborted();
+      report.characters += sentence.text.length;
+      const key = await clipKey(subtle, sentence.text, voice, speed);
+      keys.add(key);
+      const kept = await store.get(key);
+      if (kept) {
+        report.cached++;
+        report.audioSeconds += kept.samples.length / kept.sampleRate;
+        clips[index] = kept;
+        onProgress?.(++done, total);
+        continue;
+      }
+      if (inFlight.length >= RENDER_LOOKAHEAD) await finish(inFlight.shift()!);
+      const result = render(sentence.text, voice, speed, inner.signal);
+      result.catch(() => undefined); // awaited in order below; never an unhandled rejection
+      inFlight.push({ index, key, result });
     }
-    onProgress?.(report.rendered + report.cached, total);
+    while (inFlight.length) await finish(inFlight.shift()!);
+  } catch (error) {
+    inner.abort(error);
+    // Keep any clip that finished before the stop (the rest reject on the abort).
+    for (const entry of inFlight.splice(0)) {
+      try {
+        await store.put(entry.key, (await entry.result).clip);
+      } catch {
+        // cancelled or failed: nothing to keep
+      }
+    }
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", stop);
   }
   report.realTimeFactor = report.renderedAudioSeconds > 0 ? report.renderSeconds / report.renderedAudioSeconds : 0;
   return { report, clips, keys };
