@@ -1,5 +1,5 @@
 ## Status
-Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-06 (run 44) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 2 | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 45) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -184,6 +184,12 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 45
+- Picked: Thalia's request, "Make Listen's empty message offer the briefing button too". Branch `agent/listen-empty-offer` (stacked on #66).
+- UI tests (`e2e/listen.e2e.ts`), written before the code but not run against the old code, so not seen failing: with newsletters on and nothing new, /listen shows "Nothing new yet." with **Get my briefing now** as the one watermelon control (it takes that from Ask, since there is nothing to ask about), passes axe and the 44px rule, and after the UI tests' stand-in pull (which finds nothing) says "Nothing new to fetch yet. Your next briefing comes at your delivery time."; with no newsletters picked, it says so and **Pick newsletters** opens the picker.
+- Built: `app/listen/empty-offer.tsx` under the player's status line; `loadListenData` also reports whether the briefing is empty and how many newsletters are on (one more RLS read of `web_feeds`); the page passes the picker's `briefNowAction` (its `maxDuration` is now 60 s). When the pull makes new summaries, the page reloads itself and the audio is made as usual. The spoken line "No new newsletters since your last briefing." is unchanged.
+- Checks (local): typecheck, lint, secret scan (0) pass; unit tests pass; Listen and picker UI tests 20/20 (this Mac's Chrome audio works again).
+- New packages: none. Paid dependency: none new (the same pull as run 44). Secret: none. Table: none.
 ### 2026-12-06 run 44
 - Picked: Thalia's request, outside the Phase 3 list (her words: "you pick your newsletters, then you should get to receive your briefing too instantly from this in addition to getting the scheduled newsletter", then "have a button that can generate the audio", and she chose "one button does both"). Branch `agent/first-briefing-now` (stacked on #64).
 - Found first: a new user was already pulled within one cron tick (5 min), but a first pull only looked back 24 h, so a weekly newsletter usually gave an empty first briefing; newsletters added after the first pull waited for the next delivery; nothing on the picker said what happens next.

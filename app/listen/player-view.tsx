@@ -25,6 +25,8 @@
 // data attribute on <main> ("ok", "over" or "error"; "none" when nothing was rendered),
 // and a failed log never stops playback.
 
+import type { BriefNowOutcome } from "../../lib/feeds/brief-now";
+import { EmptyOfferCard, type EmptyOffer } from "./empty-offer";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFakeRenderer } from "../../lib/briefing/fake-renderer";
@@ -158,6 +160,8 @@ export function PlayerView({
   deliveryAt,
   fakeRenderer,
   logRender,
+  emptyOffer = null,
+  briefNow,
 }: {
   script: BriefingScript;
   voice: BriefingVoice;
@@ -165,6 +169,9 @@ export function PlayerView({
   deliveryAt: string;
   fakeRenderer: boolean;
   logRender: (input: unknown) => Promise<RenderLogOutcome>;
+  /** Nothing new: offer "Get my briefing now" (or the picker); it takes the main action from Ask. */
+  emptyOffer?: EmptyOffer | null;
+  briefNow?: () => Promise<BriefNowOutcome>;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const startCueRef = useRef<HTMLAudioElement | null>(null);
@@ -629,7 +636,7 @@ export function PlayerView({
           {playing ? <PauseIcon /> : <PlayIcon />}
           <span className="px-visually-hidden">{playing ? "Pause" : "Play"}</span>
         </button>
-        <button type="button" className="px-btn px-btn-primary px-ask" onClick={() => void ask()} disabled={controlsOff}>
+        <button type="button" className={emptyOffer ? "px-btn px-ask" : "px-btn px-btn-primary px-ask"} onClick={() => void ask()} disabled={controlsOff}>
           <MicIcon />
           Ask
         </button>
@@ -644,6 +651,7 @@ export function PlayerView({
               ? "Listening. Ask your question; I stop when you do."
               : (note ?? (playing ? "Playing" : state?.status === "ended" ? "Finished" : "Paused"))}
       </p>
+      {emptyOffer && briefNow ? <EmptyOfferCard offer={emptyOffer} briefNow={briefNow} /> : null}
       {phase.kind === "error" ? (
         <p className="px-alert" role="alert">
           {phase.message}

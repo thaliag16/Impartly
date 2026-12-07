@@ -5,11 +5,14 @@
 
 import { redirect } from "next/navigation";
 import { createComponentClient, getComponentUser } from "../../lib/supabase/server";
+import { briefNowAction } from "../newsletters/actions";
 import { logRenderAction } from "./actions";
 import { fakeRendererEnabled, loadListenData } from "./data";
 import { PlayerView } from "./player-view";
 
 export const dynamic = "force-dynamic";
+// "Get my briefing now" in the empty state pulls and summarizes inside one server action.
+export const maxDuration = 60;
 
 export default async function ListenPage() {
   const client = await createComponentClient();
@@ -35,6 +38,8 @@ export default async function ListenPage() {
       deliveryAt={data.deliveryAt}
       fakeRenderer={fakeRendererEnabled()}
       logRender={logRenderAction}
+      emptyOffer={data.empty ? (data.feedsOn > 0 ? "brief" : "pick") : null}
+      briefNow={briefNowAction}
     />
   );
 }
