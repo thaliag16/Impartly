@@ -163,3 +163,21 @@ describe("module boundary (CLAUDE.md: one provider module names the model and ca
     expect(offenders).toEqual([]);
   });
 });
+
+describe("the stand-in answerer (UI tests only)", () => {
+  it("is on only with the UI-test flag, and never on Vercel", async () => {
+    const { fakeAnswerEnabled } = await import("./fake-answerer");
+    expect(fakeAnswerEnabled({ IMPARTLY_E2E_FAKE_RENDER: "1" })).toBe(true);
+    expect(fakeAnswerEnabled({ IMPARTLY_E2E_FAKE_RENDER: "1", VERCEL: "1" })).toBe(false);
+    expect(fakeAnswerEnabled({})).toBe(false);
+  });
+
+  it("streams a short cited answer without any network call", async () => {
+    const { fakeAnswerer } = await import("./fake-answerer");
+    const texts: string[] = [];
+    const result = await fakeAnswerer("Who?", CTX, { onText: (t) => texts.push(t) });
+    expect(texts.join("")).toBe(result.text);
+    expect(result.sources).toEqual([{ kind: "newsletter", title: CTX.source }]);
+    expect(result.searches).toBe(0);
+  });
+});
