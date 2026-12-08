@@ -137,4 +137,31 @@ describe.skipIf(!databaseUrl)("mail senders and the free limit, on real Postgres
     expect(await senders(u)).toEqual(["sender1:on", "sender2:on"]);
     await subscribe(u, 4);
   });
+  it("summaries skip mail from a switched-off sender, matching the address in any case (run 60)", async () => {
+    // The pull stores the issue before it adds the sender, so a free account's 4th sender's
+    // first issue is stored; it must not be summarized (it costs money and would play).
+    const u = await newUser("free");
+    for (const n of [1, 2]) await subscribe(u, n);
+    await discover(u, 1, 2); // sender1 on, sender2 off (3 sources on already)
+    await discover(u, 3); // also off
+    await setSender(u, 1, true);
+    const conn = (
+      await q(
+        "insert into public.mail_connections (user_id, provider, account_address, token_secret_id) values ($1, 'gmail', 'me@invented.example', $2) returning id",
+        [u, randomUUID()],
+      )
+    ).rows[0].id as string;
+    const save = (key: string, from: string) =>
+      svc("select public.pipeline_save_newsletter($1, $2, $3, $4, null, 's', now(), 'body') as r", [u, conn, key, from]);
+    await save("on", "news@sender1.invented.example");
+    await save("off", "NEWS@Sender2.invented.example");
+    await save("unknown", "news@unlisted.invented.example");
+    const pending = (
+      await svc("select public.pipeline_pending_summaries($1, 'brief', now() - interval '1 hour', 10) as r", [u])
+    ).rows[0].r as { sender_address: string }[];
+    expect(pending.map((n) => n.sender_address.toLowerCase()).sort()).toEqual([
+      "news@sender1.invented.example",
+      "news@unlisted.invented.example",
+    ]);
+  });
 });
