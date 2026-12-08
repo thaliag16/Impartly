@@ -29,6 +29,11 @@ concurrency:
   group: catalog-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The speech runtime's GPU build is never used and its download fails. .npmrc skips it
+  # too, but npm warns that unknown .npmrc settings stop working in its next major version.
+  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+
 jobs:
   verify:
     name: Verify newsletter catalog (live, report only)
