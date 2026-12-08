@@ -32,6 +32,9 @@ export default async function SettingsPage() {
           <Link href="/newsletters" className="px-btn px-btn-quiet">
             Newsletters
           </Link>
+          <Link href="/reports" className="px-btn px-btn-quiet">
+            Reports
+          </Link>
           <form method="post" action="/auth/sign-out">
             <button type="submit" className="px-btn px-btn-quiet">
               Sign out

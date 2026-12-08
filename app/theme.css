@@ -216,6 +216,29 @@ body {
 
 /* ---- Controls ------------------------------------------------------------------------ */
 
+/* A checkbox with its label, one 44px target (the /reports newsletter choices). */
+.px-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--target);
+  font: 16px/1.4 var(--font-body);
+  cursor: pointer;
+}
+
+.px-check input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--mocha-green);
+  flex: none;
+}
+
+fieldset.px-field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
 .px-field {
   display: flex;
   flex-direction: column;

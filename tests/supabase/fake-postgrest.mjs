@@ -20,6 +20,10 @@
 //                                      feeds_set_included, refused with code IMP01 like the SQL
 //   * GET  /rest/v1/reports, /rest/v1/report_feeds   the signed-in user's own reports and
 //                                      which newsletters each holds, as seeded (run 56)
+//   * POST /rest/v1/rpc/reports_create, reports_update, reports_set_feeds, reports_delete
+//                                      service key only; stand-ins for the SQL in
+//                                      20261207160000_reports_manage.sql (run 57), tested
+//                                      on real Postgres in tests/db/reports-manage.test.ts
 //   * any other GET /rest/v1/<table>   [] for a signed-in user (no database here)
 // Test controls (not part of Supabase): POST /__e2e/reset, POST /__e2e/exhaust-rate-limit,
 // POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier, reports }: invented rows for
@@ -121,7 +125,74 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     delivery_due_at({ p_now, p_time, p_tz, p_lead_minutes }) {
       return latestDeliveryDueAt(new Date(p_now), String(p_time).slice(0, 5), String(p_tz), Number(p_lead_minutes)).toISOString();
     },
+    // Reports (run 57), as the SQL: ownership, the free limits, and "on" means "in a report".
+    reports_create({ p_user_id, p_name, p_delivery_time, p_timezone }) {
+      if (!isPaid(p_user_id) && reports.some((r) => r.user_id === p_user_id)) {
+        throw Object.assign(new Error("the free plan includes one report"), { pgCode: "IMP01" });
+      }
+      const row = {
+        id: randomUUID(),
+        user_id: p_user_id,
+        name: String(p_name).trim(),
+        delivery_time: asDbTime(p_delivery_time),
+        timezone: p_timezone,
+        created_at: new Date().toISOString(),
+      };
+      reports.push(row);
+      return row.id;
+    },
+    reports_update({ p_user_id, p_report_id, p_name, p_delivery_time, p_timezone }) {
+      const r = reports.find((x) => x.id === p_report_id && x.user_id === p_user_id);
+      if (!r) return false;
+      Object.assign(r, { name: String(p_name).trim(), delivery_time: asDbTime(p_delivery_time), timezone: p_timezone });
+      if (firstReportOf(p_user_id)?.id === r.id) {
+        const s = settings.find((x) => x.user_id === p_user_id);
+        if (s) Object.assign(s, { delivery_time: r.delivery_time, timezone: r.timezone });
+      }
+      return true;
+    },
+    reports_set_feeds({ p_user_id, p_report_id, p_feed_ids }) {
+      const bad = () => Object.assign(new Error("unknown report or newsletter"), { pgCode: "22023" });
+      if (!reports.some((x) => x.id === p_report_id && x.user_id === p_user_id)) throw bad();
+      const ids = [...new Set(p_feed_ids ?? [])];
+      if (!ids.every((id) => feeds.some((f) => f.id === id && f.user_id === p_user_id))) throw bad();
+      const nextLinks = [
+        ...reportFeeds.filter((x) => x.report_id !== p_report_id),
+        ...ids.map((feed_id) => ({ report_id: p_report_id, feed_id, user_id: p_user_id })),
+      ];
+      const on = (f) => nextLinks.some((x) => x.feed_id === f.id);
+      if (!isPaid(p_user_id) && feeds.filter((f) => f.user_id === p_user_id && on(f)).length > 3) {
+        throw Object.assign(new Error("the free plan includes up to 3 newsletters"), { pgCode: "IMP01" });
+      }
+      reportFeeds = nextLinks;
+      for (const f of feeds) if (f.user_id === p_user_id) f.included = on(f);
+      return null;
+    },
+    reports_delete({ p_user_id, p_report_id }) {
+      const first = firstReportOf(p_user_id);
+      if (!first || first.id === p_report_id || !reports.some((x) => x.id === p_report_id && x.user_id === p_user_id)) return false;
+      for (const link of reportFeeds.filter((x) => x.report_id === p_report_id)) {
+        const elsewhere = reportFeeds.some((x) => x.feed_id === link.feed_id && x.report_id !== p_report_id);
+        if (!elsewhere) reportFeeds.push({ report_id: first.id, feed_id: link.feed_id, user_id: p_user_id });
+      }
+      reportFeeds = reportFeeds.filter((x) => x.report_id !== p_report_id);
+      reports = reports.filter((x) => x.id !== p_report_id);
+      return true;
+    },
   };
+
+  function isPaid(userId) {
+    return tiers.some((t) => t.user_id === userId && t.tier === "paid");
+  }
+  function firstReportOf(userId) {
+    return reports
+      .filter((r) => r.user_id === userId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))[0];
+  }
+  function asDbTime(t) {
+    const v = String(t);
+    return v.length === 5 ? `${v}:00` : v;
+  }
 
   /** Returns a Response, or null when the path is not this fake's. */
   async function handle(request) {
@@ -153,7 +224,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       return json(200, { ok: true });
     }
     if (url.pathname === "/__e2e/state" && request.method === "GET") {
-      return json(200, { feeds, settings, calls, renderLog });
+      return json(200, { feeds, settings, calls, renderLog, reports, reportFeeds });
     }
     if (!url.pathname.startsWith("/rest/v1/")) return null;
 
