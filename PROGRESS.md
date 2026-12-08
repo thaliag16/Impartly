@@ -253,7 +253,7 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
   - `/reports` (`app/reports/`): one form per report (name, time, zone, newsletter checkboxes, Save; Delete on all but the first) and, on paid, a New report form whose Add button is the screen's watermelon action. On free, the plan line "Free plan: one report with up to 3 newsletters." Linked from the Settings header. `lib/reports/` holds the checks, the loader (own rows, RLS) and the server-only RPC.
   - The fake server mirrors the three functions and `reports_create`.
 - Rule kept: "on" in the picker means "in a report". The SQL switches a newsletter off when it leaves its last report, and on when a report picks it.
-- Checks (local): typecheck, lint, secret scan (0) pass; unit, script and DB tests 1441/1441 after the boundary fix (the first run caught the action file importing the admin client; moved behind `lib/reports/deps.ts`). UI tests: see the PR.
+- Checks (local): typecheck, lint, secret scan (0) pass; unit, script and DB tests 1441/1441 after the boundary fix (the first run caught the action file importing the admin client; moved behind `lib/reports/deps.ts`). UI tests 61/62 locally; the one failure is the known macOS-only keyboard test in `settings.e2e.ts` (passes on Linux CI). The 3 reports tests pass on the final build.
 - New packages: none. Paid dependency: none. Secret: none. Table: none (functions only).
 ### 2026-12-07 run 56
 - Picked: step 4 of "Tiers and reports" (Thalia said "Merge and continue"; #78 merged at her word; its migration applied at her "Apply it"). Branch `agent/reports-briefing` from `main`.
