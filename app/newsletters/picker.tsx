@@ -56,6 +56,7 @@ export function Picker({
   actions,
   listUnavailable,
   freeLimit = null,
+  mailOn = 0,
 }: {
   feeds: FeedRow[];
   catalog: CatalogPick[];
@@ -63,6 +64,8 @@ export function Picker({
   listUnavailable: boolean;
   /** Most newsletters on at once on the free plan; null on paid (run 53). */
   freeLimit?: number | null;
+  /** Switched-on mail senders, which count toward the free limit too (run 58). */
+  mailOn?: number;
 }) {
   const inputId = useId();
   const hintId = useId();
@@ -319,7 +322,9 @@ export function Picker({
         </h2>
         {freeLimit != null && !listUnavailable ? (
           <p className="px-label px-muted" data-testid="plan-line">
-            Free plan: up to {freeLimit} newsletters. {feeds.filter((f) => f.included).length} of {freeLimit} on.
+            {`Free plan: up to ${freeLimit} newsletters. ${feeds.filter((f) => f.included).length + mailOn} of ${freeLimit} on${
+              mailOn > 0 ? `, including ${mailOn} mail sender${mailOn === 1 ? "" : "s"}` : ""
+            }.`}
           </p>
         ) : null}
         {listUnavailable ? (

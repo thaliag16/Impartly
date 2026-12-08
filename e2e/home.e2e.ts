@@ -61,3 +61,45 @@ test("with newsletters on, home's main action is Listen to your briefing", async
   await main.click();
   await expect(page).toHaveURL(/\/listen$/);
 });
+
+test("with two reports, home lists each one to listen to, and links to Reports (run 58)", async ({ page }) => {
+  expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
+  const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
+    data: { email: E2E_USER.email, password: E2E_USER.password },
+  });
+  const userId = (await login.json()).user.id as string;
+  const LEDGER = "55555555-5555-4555-8555-555555555555";
+  const HARBOR = "66666666-6666-4666-8666-666666666666";
+  const EVENING = "44444444-4444-4444-8444-444444444444";
+  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, {
+    data: {
+      user_id: userId,
+      tier: "paid",
+      feeds: [
+        { id: LEDGER, title: "The Invented Ledger", feed_url: "https://ledger.invented.example/rss" },
+        { id: HARBOR, title: "Harbor Notes", feed_url: "https://harbor.invented.example/rss" },
+      ],
+      reports: [
+        { id: "33333333-3333-4333-8333-333333333333", name: "My briefing", created_at: "2026-12-01T00:00:00Z", feed_ids: [LEDGER] },
+        { id: EVENING, name: "Evening", delivery_time: "18:00:00", created_at: "2026-12-02T00:00:00Z", feed_ids: [HARBOR] },
+      ],
+    },
+  });
+  expect(r.ok()).toBe(true);
+  await signIn(page);
+  const list = page.getByRole("list", { name: "Your reports" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("link", { name: "Listen to My briefing, 7:00 AM" })).toHaveAttribute("href", "/listen?report=33333333-3333-4333-8333-333333333333");
+  await expect(list.getByRole("link", { name: "Listen to Evening, 6:00 PM" })).toHaveAttribute("href", `/listen?report=${EVENING}`);
+  await expect(page.getByRole("link", { name: "Reports" })).toHaveAttribute("href", "/reports");
+  await checkScreen(page, "two reports");
+  await list.getByRole("link", { name: "Listen to Evening, 6:00 PM" }).click();
+  await expect(page).toHaveURL(new RegExp(`/listen\\?report=${EVENING}$`));
+});
+
+test("with one report, home has no report list but still links to Reports (run 58)", async ({ page }) => {
+  await seed(page, [{ id: "55555555-5555-4555-8555-555555555555", title: "The Invented Ledger", feed_url: "https://ledger.invented.example/rss" }]);
+  await signIn(page);
+  await expect(page.getByRole("list", { name: "Your reports" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Reports" })).toHaveAttribute("href", "/reports");
+});

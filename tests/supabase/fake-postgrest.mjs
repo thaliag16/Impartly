@@ -20,13 +20,15 @@
 //                                      feeds_set_included, refused with code IMP01 like the SQL
 //   * GET  /rest/v1/reports, /rest/v1/report_feeds   the signed-in user's own reports and
 //                                      which newsletters each holds, as seeded (run 56)
+//   * GET  /rest/v1/newsletter_sources the signed-in user's mail senders, as seeded; switched-on
+//                                      ones count toward the free limit (run 58)
 //   * POST /rest/v1/rpc/reports_create, reports_update, reports_set_feeds, reports_delete
 //                                      service key only; stand-ins for the SQL in
 //                                      20261207160000_reports_manage.sql (run 57), tested
 //                                      on real Postgres in tests/db/reports-manage.test.ts
 //   * any other GET /rest/v1/<table>   [] for a signed-in user (no database here)
 // Test controls (not part of Supabase): POST /__e2e/reset, POST /__e2e/exhaust-rate-limit,
-// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier, reports }: invented rows for
+// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier, reports, senders }: invented rows for
 // one user), GET /__e2e/state. The SQL these stand in for is tested on real Postgres in tests/db/.
 
 import { randomUUID } from "node:crypto";
@@ -49,6 +51,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
   let tiers = []; // { user_id, tier }: no row means free (run 53)
   let reports = []; // { id, user_id, name, delivery_time ("07:00:00"), timezone, created_at } (run 56)
   let reportFeeds = []; // { report_id, feed_id, user_id }
+  let senders = []; // newsletter_sources: { id, user_id, sender_address, display_name, included } (run 58)
   let exhausted = false;
   const calls = [];
 
@@ -62,6 +65,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     tiers = [];
     reports = [];
     reportFeeds = [];
+    senders = [];
     exhausted = false;
     calls.length = 0;
   };
@@ -70,7 +74,10 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
   // in tests/db/account-tiers.test.ts): 3 switched-on newsletters unless the tier is paid.
   function checkFeedLimit(userId, isSelf) {
     if (tiers.some((t) => t.user_id === userId && t.tier === "paid")) return;
-    const on = feeds.filter((f) => f.user_id === userId && f.included && !isSelf(f)).length;
+    // Switched-on mail senders count too (run 58, 20261207170000_mail_senders_limit.sql).
+    const on =
+      feeds.filter((f) => f.user_id === userId && f.included && !isSelf(f)).length +
+      senders.filter((x) => x.user_id === userId && x.included).length;
     if (on >= 3) throw Object.assign(new Error("the free plan includes up to 3 newsletters"), { pgCode: "IMP01" });
   }
 
@@ -161,7 +168,8 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
         ...ids.map((feed_id) => ({ report_id: p_report_id, feed_id, user_id: p_user_id })),
       ];
       const on = (f) => nextLinks.some((x) => x.feed_id === f.id);
-      if (!isPaid(p_user_id) && feeds.filter((f) => f.user_id === p_user_id && on(f)).length > 3) {
+      const sendersOn = senders.filter((x) => x.user_id === p_user_id && x.included).length;
+      if (!isPaid(p_user_id) && feeds.filter((f) => f.user_id === p_user_id && on(f)).length + sendersOn > 3) {
         throw Object.assign(new Error("the free plan includes up to 3 newsletters"), { pgCode: "IMP01" });
       }
       reportFeeds = nextLinks;
@@ -217,6 +225,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       }
       for (const x of body.summaries ?? []) summaries.push({ length: "brief", created_at: now, ...x, user_id });
       if (body.tier) tiers.push({ user_id, tier: body.tier });
+      for (const x of body.senders ?? []) senders.push({ id: randomUUID(), display_name: null, included: true, ...x, user_id });
       for (const { feed_ids = [], ...r } of body.reports ?? []) {
         reports.push({ name: "My briefing", delivery_time: "07:00:00", timezone: "UTC", created_at: now, ...r, user_id });
         for (const feed_id of feed_ids) reportFeeds.push({ report_id: r.id, feed_id, user_id });
@@ -276,6 +285,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       if (url.pathname === "/rest/v1/account_tiers") return json(200, query(tiers, url, userId));
       if (url.pathname === "/rest/v1/reports") return json(200, query(reports, url, userId));
       if (url.pathname === "/rest/v1/report_feeds") return json(200, query(reportFeeds, url, userId));
+      if (url.pathname === "/rest/v1/newsletter_sources") return json(200, query(senders, url, userId));
       return json(200, []);
     }
     return json(405, { message: "not supported by the fake" });

@@ -30,6 +30,9 @@ export default async function NewslettersPage() {
   // No row means free (run 53). The limit itself is enforced in the database.
   const { data: tierRows } = await client.from("account_tiers").select("tier");
   const freeLimit = tierRows?.[0]?.tier === "paid" ? null : FREE_FEED_LIMIT;
+  // Switched-on mail senders count toward the free limit too (run 58).
+  const { data: senderRows } = await client.from("newsletter_sources").select("included");
+  const mailOn = ((senderRows ?? []) as { included: boolean }[]).filter((s) => s.included).length;
 
   return (
     <main className="px-page">
@@ -38,6 +41,9 @@ export default async function NewslettersPage() {
           impartly
         </Link>
         <nav aria-label="Pages" className="px-row">
+          <Link href="/reports" className="px-btn px-btn-quiet">
+            Reports
+          </Link>
           <Link href="/settings" className="px-btn px-btn-quiet">
             Delivery time
           </Link>
@@ -60,6 +66,7 @@ export default async function NewslettersPage() {
         feeds={feeds}
         listUnavailable={!!error}
         freeLimit={freeLimit}
+        mailOn={mailOn}
         catalog={catalogPicks(loadCatalog())}
         actions={{ preview: previewAction, add: addAction, setIncluded: setIncludedAction, remove: removeAction, briefNow: briefNowAction }}
       />
