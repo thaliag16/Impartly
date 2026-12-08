@@ -1,5 +1,5 @@
 ## Status
-Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 55) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-07 (run 56) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -244,6 +244,15 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-07 run 56
+- Picked: step 4 of "Tiers and reports" (Thalia said "Merge and continue"; #78 merged at her word; its migration applied at her "Apply it"). Branch `agent/reports-briefing` from `main`.
+- Test first (failed before): `tests/db/briefing-loader.test.ts` gains 4 tests on real Postgres. With two reports, no choice plays the first report at its own time with only its newsletters. The evening report plays at 18:00 with every issue of its newsletters since its previous delivery, including one the morning pull stored. An unknown id, or another user's report, falls back to the user's first. One report keeps the pull's own window, as before. `lib/briefing/load.test.ts`: a failed read of reports or report_feeds fails the load; the result now names the report. Listen UI tests: with two reports, a "Reports" choice marks the one playing, plays only its newsletter, and switching to Evening plays Harbor Notes; with one report there is no choice.
+- Built:
+  - `lib/briefing/load.ts` reads the user's reports and which newsletters each holds (own rows, RLS) and plays the chosen report (`?report=`), else the first. It takes the delivery from that report's time and zone. With several reports, the window starts at that report's previous delivery, because one pull fetches every newsletter. Mail issues go with the first report.
+  - `/listen` passes `?report=`, and the player shows the choice as chips when there are two or more reports. Switching starts the player afresh.
+  - The fake server serves reports.
+- Checks (local): typecheck, lint, secret scan (0) pass; unit, script and DB tests 1410/1410. UI tests: the 2 new report tests and the newsletters suite pass; on this Mac, playback-timing tests failed in every run during a Time Machine backup, including 3 in `e2e/spike.e2e.ts`, a page this run does not touch. So the local browser's audio is the suspect; the Linux CI run is the check for those.
+- New packages: none. Paid dependency: none. Secret: none. Table: none. Migration: none.
 ### 2026-12-07 run 55
 - Picked: step 3 of "Tiers and reports" (Thalia said "Merge and continue"; #77 merged at her word, all checks green; its migration applied at her "Apply it"). Branch `agent/reports-scheduled-pull` from `main`.
 - Test first (3 of 6 failed before; the other 3 guard behaviour that must not change): `tests/db/report-schedule.test.ts` on real Postgres. A morning and an evening report each get a pull before their own time, and the next morning comes due again; each report keeps its own timezone; an empty report causes no pull; the first report still counts when its newsletters moved elsewhere (it stands for the mailbox); a mailbox-only user with no report keeps their delivery setting; a free user's one report is due as before. `pull_any_due` agrees with the claim.

@@ -15,12 +15,14 @@ export const dynamic = "force-dynamic";
 // "Get my briefing now" in the empty state pulls and summarizes inside one server action.
 export const maxDuration = 60;
 
-export default async function ListenPage() {
+export default async function ListenPage({ searchParams }: { searchParams: Promise<{ report?: string | string[] }> }) {
   const client = await createComponentClient();
   const user = await getComponentUser(client);
   if (!client || !user) redirect("/login?next=%2Flisten");
 
-  const data = await loadListenData(client);
+  // Which report to play (run 56); the loader checks it is one of the user's own.
+  const { report } = await searchParams;
+  const data = await loadListenData(client, typeof report === "string" ? report : undefined);
   if (!data) {
     return (
       <main className="px-page">
@@ -33,6 +35,8 @@ export default async function ListenPage() {
   }
   return (
     <PlayerView
+      // A new report is a new briefing: start the player afresh.
+      key={data.reportId ?? "briefing"}
       script={data.script}
       voice={data.voice}
       speed={data.speed}
@@ -42,6 +46,8 @@ export default async function ListenPage() {
       emptyOffer={data.empty ? (data.feedsOn > 0 ? "brief" : "pick") : null}
       briefNow={briefNowAction}
       answers={answersAvailability(process.env)}
+      reports={data.reports}
+      reportId={data.reportId}
     />
   );
 }

@@ -22,9 +22,12 @@ export interface ListenData {
    *  the empty briefing offers "Get my briefing now", or the picker when none are on). */
   empty: boolean;
   feedsOn: number;
+  /** The report playing, and the user's reports (a choice shows when there are two or more; run 56). */
+  reportId: string | null;
+  reports: { id: string; name: string }[];
 }
 
-export async function loadListenData(client: SupabaseClient): Promise<ListenData | null> {
+export async function loadListenData(client: SupabaseClient, reportId?: string): Promise<ListenData | null> {
   let rpc;
   try {
     rpc = adminRpc(createAdminClient());
@@ -32,7 +35,7 @@ export async function loadListenData(client: SupabaseClient): Promise<ListenData
     return null; // the server's Supabase key is not configured
   }
   const [briefing, settings, feedsRead] = await Promise.all([
-    loadLatestBriefing({ user: client, rpc }, { leadMinutes: leadMinutesFromEnv(process.env.PULL_LEAD_MINUTES) }),
+    loadLatestBriefing({ user: client, rpc }, { leadMinutes: leadMinutesFromEnv(process.env.PULL_LEAD_MINUTES), reportId }),
     loadListenSettings(client),
     client.from("web_feeds").select("included"),
   ]);
@@ -46,6 +49,8 @@ export async function loadListenData(client: SupabaseClient): Promise<ListenData
     deliveryAt: briefing.value.deliveryAt,
     empty: briefing.value.items.length === 0,
     feedsOn,
+    reportId: briefing.value.reportId,
+    reports: briefing.value.reports,
   };
 }
 
