@@ -306,3 +306,28 @@ test("paid plan: no plan line and no limit (run 53)", async ({ page }) => {
   await expect(fourth).toHaveAttribute("aria-checked", "true");
   expect((await storedFeeds(page)).filter((f) => f.included)).toHaveLength(4);
 });
+
+test("free plan: switched-on mail senders count toward the 3 (run 58)", async ({ page }) => {
+  const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
+    data: { email: E2E_USER.email, password: E2E_USER.password },
+  });
+  const userId = (await login.json()).user.id as string;
+  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, {
+    data: {
+      user_id: userId,
+      feeds: FOUR.slice(0, 2),
+      senders: [
+        { sender_address: "news@sender1.invented.example", included: true },
+        { sender_address: "news@sender2.invented.example", included: false },
+      ],
+    },
+  });
+  expect(r.ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByTestId("plan-line")).toHaveText("Free plan: up to 3 newsletters. 3 of 3 on, including 1 mail sender.");
+  // Two newsletters and one mail sender are on: a third newsletter is refused.
+  await page.getByRole("switch", { name: /Harbor Notes/ }).click();
+  await expect(page.getByTestId("plan-line")).toHaveText("Free plan: up to 3 newsletters. 2 of 3 on, including 1 mail sender.");
+  await page.getByRole("switch", { name: /Harbor Notes/ }).click();
+  await expect(page.getByRole("switch", { name: /Harbor Notes/ })).toHaveAttribute("aria-checked", "true");
+});
