@@ -54,7 +54,7 @@ import { micAudio, recordQuestion, type RecordReason } from "../../lib/speech/qu
 import { createWorkerTranscriber, type WorkerTranscriber } from "../../lib/speech/worker-transcriber";
 import type { LoadingStage } from "../../lib/ui/loading";
 import { LoadingScreen } from "../ui/loading-screen";
-import { answersOffNote, type AnswersAvailability } from "../../lib/answer/availability";
+import { answersOffNote, DAILY_LIMIT_NOTE, type AnswersAvailability } from "../../lib/answer/availability";
 import type { BriefingVoice } from "../../lib/speech/pins";
 import { buildCue } from "../spike/tone";
 
@@ -164,6 +164,7 @@ export function PlayerView({
   emptyOffer = null,
   briefNow,
   answers = "on",
+  answersLeft,
   reports = [],
   reportId = null,
 }: {
@@ -178,10 +179,14 @@ export function PlayerView({
   briefNow?: () => Promise<BriefNowOutcome>;
   /** Whether this server can answer (run 51); when not, Ask says why without opening the mic. */
   answers?: AnswersAvailability;
+  /** Answers left today when the page loaded (run 52); undefined means unknown (no limit shown). */
+  answersLeft?: number;
   /** The user's reports; with two or more, a choice of which to play (run 56). */
   reports?: { id: string; name: string }[];
   reportId?: string | null;
 }) {
+  // Counted down after each answer; a refusal from the server sets it to 0.
+  const answersLeftRef = useRef<number | undefined>(answersLeft);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const startCueRef = useRef<HTMLAudioElement | null>(null);
   const endCueRef = useRef<HTMLAudioElement | null>(null);
@@ -410,6 +415,10 @@ export function PlayerView({
       setNote(off);
       return;
     }
+    if (answersLeftRef.current !== undefined && answersLeftRef.current <= 0) {
+      setNote(DAILY_LIMIT_NOTE);
+      return;
+    }
     asking.current = true;
     // Made inside the tap: iOS only lets an AudioContext start from a user gesture.
     const context = new AudioContext();
@@ -522,14 +531,16 @@ export function PlayerView({
         queue.close();
         await queue.done;
         answerNote = `${result.text} ${sources}`.trim();
+        if (answersLeftRef.current !== undefined) answersLeftRef.current = Math.max(answersLeftRef.current - 1, 0);
       } catch (error) {
         queue.close();
         await queue.done.catch(() => undefined);
+        if (error instanceof AnswerFetchError && error.kind === "daily_limit") answersLeftRef.current = 0;
         answerNote =
           error instanceof AnswerFetchError && error.kind === "not_configured"
             ? "Answers are not set up on this server yet."
             : error instanceof AnswerFetchError && error.kind === "daily_limit"
-              ? "You have used today's answers. They reset at midnight UTC."
+              ? DAILY_LIMIT_NOTE
               : "I could not answer that. Try again.";
       }
       setLoading(null);

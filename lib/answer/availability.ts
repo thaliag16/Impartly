@@ -23,3 +23,13 @@ export function answersOffNote(availability: AnswersAvailability): string | null
       return "Answers are turned off on this server.";
   }
 }
+
+/** The player's words once today's answers are used (the server's 429 says the same). */
+export const DAILY_LIMIT_NOTE = "You have used today's answers. They reset at midnight UTC.";
+
+/** Answers left today (run 52): the cap less the user's own count for today (UTC). A failed
+ *  read counts as none used; the server still enforces the cap (answer_take). */
+export function answersLeftToday(cap: number, rows: { answers: number }[] | null): number {
+  const used = (rows ?? []).reduce((sum, r) => sum + (Number(r.answers) || 0), 0);
+  return Math.max(cap - used, 0);
+}

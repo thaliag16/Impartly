@@ -26,9 +26,11 @@
 //                                      service key only; stand-ins for the SQL in
 //                                      20261207160000_reports_manage.sql (run 57), tested
 //                                      on real Postgres in tests/db/reports-manage.test.ts
+//   * GET  /rest/v1/answer_usage       the signed-in user's own daily answer counts (as RLS
+//                                      would allow), with `<col>=eq.<value>` (run 52)
 //   * any other GET /rest/v1/<table>   [] for a signed-in user (no database here)
 // Test controls (not part of Supabase): POST /__e2e/reset, POST /__e2e/exhaust-rate-limit,
-// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier, reports, senders }: invented rows for
+// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier, reports, senders, answer_usage }: invented rows for
 // one user), GET /__e2e/state. The SQL these stand in for is tested on real Postgres in tests/db/.
 
 import { randomUUID } from "node:crypto";
@@ -48,6 +50,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
   let newsletters = []; // { id, user_id, feed_id, sender_name, sender_address, subject, partial, received_at, created_at }
   let summaries = []; // { newsletter_id, user_id, length, summary_text, created_at }
   let renderLog = []; // { id, user_id, delivery_at, voice, speed, chars, ..., device_class, created_at }
+  let answerUsage = []; // { user_id, day, answers }
   let tiers = []; // { user_id, tier }: no row means free (run 53)
   let reports = []; // { id, user_id, name, delivery_time ("07:00:00"), timezone, created_at } (run 56)
   let reportFeeds = []; // { report_id, feed_id, user_id }
@@ -62,6 +65,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     newsletters = [];
     summaries = [];
     renderLog = [];
+    answerUsage = [];
     tiers = [];
     reports = [];
     reportFeeds = [];
@@ -224,6 +228,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
         newsletters.push({ id: randomUUID(), feed_id: null, sender_name: null, sender_address: "news@invented.example", subject: "", partial: false, created_at: now, ...n, user_id });
       }
       for (const x of body.summaries ?? []) summaries.push({ length: "brief", created_at: now, ...x, user_id });
+      for (const u of body.answer_usage ?? []) answerUsage.push({ ...u, user_id });
       if (body.tier) tiers.push({ user_id, tier: body.tier });
       for (const x of body.senders ?? []) senders.push({ id: randomUUID(), display_name: null, included: true, ...x, user_id });
       for (const { feed_ids = [], ...r } of body.reports ?? []) {
@@ -282,6 +287,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       }
       if (url.pathname === "/rest/v1/newsletters") return json(200, query(newsletters, url, userId));
       if (url.pathname === "/rest/v1/summaries") return json(200, query(summaries, url, userId));
+      if (url.pathname === "/rest/v1/answer_usage") return json(200, query(answerUsage, url, userId));
       if (url.pathname === "/rest/v1/account_tiers") return json(200, query(tiers, url, userId));
       if (url.pathname === "/rest/v1/reports") return json(200, query(reports, url, userId));
       if (url.pathname === "/rest/v1/report_feeds") return json(200, query(reportFeeds, url, userId));
