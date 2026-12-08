@@ -23,6 +23,11 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The speech runtime's GPU build is never used and its download fails. .npmrc skips it
+  # too, but npm warns that unknown .npmrc settings stop working in its next major version.
+  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+
 jobs:
   checks:
     name: Build, typecheck, lint, test, secrets, e2e
