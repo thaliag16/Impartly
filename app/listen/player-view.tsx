@@ -165,6 +165,8 @@ export function PlayerView({
   briefNow,
   answers = "on",
   answersLeft,
+  reports = [],
+  reportId = null,
 }: {
   script: BriefingScript;
   voice: BriefingVoice;
@@ -179,6 +181,9 @@ export function PlayerView({
   answers?: AnswersAvailability;
   /** Answers left today when the page loaded (run 52); undefined means unknown (no limit shown). */
   answersLeft?: number;
+  /** The user's reports; with two or more, a choice of which to play (run 56). */
+  reports?: { id: string; name: string }[];
+  reportId?: string | null;
 }) {
   // Counted down after each answer; a refusal from the server sets it to 0.
   const answersLeftRef = useRef<number | undefined>(answersLeft);
@@ -579,6 +584,21 @@ export function PlayerView({
           {ready ? `${where}${where ? " · " : ""}${clock(duration - position)} left` : ""}
         </span>
       </header>
+
+      {reports.length > 1 ? (
+        <nav aria-label="Reports" className="px-chips" data-testid="report-choice">
+          {reports.map((r) => (
+            <Link
+              key={r.id}
+              href={`/listen?report=${r.id}`}
+              className={r.id === reportId ? "px-chip px-chip-on px-chip-link" : "px-chip px-chip-link"}
+              aria-current={r.id === reportId ? "page" : undefined}
+            >
+              {r.name}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
 
       <div className="px-field">
         <span className="px-label px-muted">Now playing</span>

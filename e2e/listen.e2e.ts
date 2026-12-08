@@ -28,7 +28,7 @@ const audioState = (page: Page) =>
 const current = (page: Page) => page.getByTestId("current-sentence");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
-async function seedBriefing(page: Page, options: { answersUsedToday?: number } = {}) {
+async function seedBriefing(page: Page, { answersUsedToday, ...extra }: { answersUsedToday?: number } & Record<string, unknown> = {}) {
   expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
   const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
     data: { email: E2E_USER.email, password: E2E_USER.password },
@@ -52,7 +52,8 @@ async function seedBriefing(page: Page, options: { answersUsedToday?: number } =
         { newsletter_id: "aaaaaaaa-0000-4000-8000-000000000002", summary_text: "The harbor ferry adds two evening trips. They start in March. Fares stay the same, and the new boats run every forty minutes after six." },
       ],
       answer_usage:
-        options.answersUsedToday === undefined ? [] : [{ day: new Date().toISOString().slice(0, 10), answers: options.answersUsedToday }],
+        answersUsedToday === undefined ? [] : [{ day: new Date().toISOString().slice(0, 10), answers: answersUsedToday }],
+      ...extra,
     },
   });
   expect(r.ok()).toBe(true);
@@ -412,4 +413,45 @@ test("with no newsletters picked, Listen sends you to pick some", async ({ page 
   await expect(offer).toContainText("No newsletters picked yet");
   await offer.getByRole("link", { name: "Pick newsletters" }).click();
   await expect(page).toHaveURL(/\/newsletters$/);
+});
+
+test("with two reports, Listen plays one at a time and lets you switch (run 56)", async ({ page }) => {
+  const MORNING = "33333333-3333-4333-8333-333333333333";
+  const EVENING = "44444444-4444-4444-8444-444444444444";
+  await page.addInitScript(installProbe);
+  await seedBriefing(page, {
+    tier: "paid",
+    reports: [
+      { id: MORNING, name: "My briefing", created_at: "2026-12-01T00:00:00Z", feed_ids: [LEDGER] },
+      { id: EVENING, name: "Evening", delivery_time: "18:00:00", created_at: "2026-12-02T00:00:00Z", feed_ids: [HARBOR] },
+    ],
+  });
+  await signIn(page, "/listen");
+  await expect(button(page, "Play")).toBeEnabled({ timeout: 30_000 });
+
+  // The first report, with only its own newsletter.
+  const choice = page.getByRole("navigation", { name: "Reports" });
+  await expect(choice.getByRole("link", { name: "My briefing" })).toHaveAttribute("aria-current", "page");
+  await expect(choice.getByRole("link", { name: "Evening" })).not.toHaveAttribute("aria-current", "page");
+  await play(page);
+  await button(page, "Next newsletter").click();
+  await expect(page.getByTestId("now-playing")).toHaveText("The Invented Ledger");
+  await expect(page.getByTestId("where")).toContainText("1 of 1");
+  await button(page, "Pause").click();
+  await checkScreen(page, "two reports");
+
+  // The evening report.
+  await choice.getByRole("link", { name: "Evening" }).click();
+  await expect(page).toHaveURL(new RegExp(`/listen\\?report=${EVENING}$`));
+  await expect(choice.getByRole("link", { name: "Evening" })).toHaveAttribute("aria-current", "page");
+  await expect(button(page, "Play")).toBeEnabled({ timeout: 30_000 });
+  await play(page);
+  await button(page, "Next newsletter").click();
+  await expect(page.getByTestId("now-playing")).toHaveText("Harbor Notes");
+  await expect(page.getByTestId("where")).toContainText("1 of 1");
+});
+
+test("with one report, there is no report choice (run 56)", async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole("navigation", { name: "Reports" })).toHaveCount(0);
 });

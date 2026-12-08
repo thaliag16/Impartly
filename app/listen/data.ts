@@ -24,9 +24,12 @@ export interface ListenData {
   feedsOn: number;
   /** The user's own answer counts for today (UTC), under RLS; null when the read failed (run 52). */
   answersToday: { answers: number }[] | null;
+  /** The report playing, and the user's reports (a choice shows when there are two or more; run 56). */
+  reportId: string | null;
+  reports: { id: string; name: string }[];
 }
 
-export async function loadListenData(client: SupabaseClient): Promise<ListenData | null> {
+export async function loadListenData(client: SupabaseClient, reportId?: string): Promise<ListenData | null> {
   let rpc;
   try {
     rpc = adminRpc(createAdminClient());
@@ -34,7 +37,7 @@ export async function loadListenData(client: SupabaseClient): Promise<ListenData
     return null; // the server's Supabase key is not configured
   }
   const [briefing, settings, feedsRead, usageRead] = await Promise.all([
-    loadLatestBriefing({ user: client, rpc }, { leadMinutes: leadMinutesFromEnv(process.env.PULL_LEAD_MINUTES) }),
+    loadLatestBriefing({ user: client, rpc }, { leadMinutes: leadMinutesFromEnv(process.env.PULL_LEAD_MINUTES), reportId }),
     loadListenSettings(client),
     client.from("web_feeds").select("included"),
     client.from("answer_usage").select("answers").eq("day", new Date().toISOString().slice(0, 10)),
@@ -50,6 +53,8 @@ export async function loadListenData(client: SupabaseClient): Promise<ListenData
     empty: briefing.value.items.length === 0,
     feedsOn,
     answersToday: usageRead.error ? null : ((usageRead.data ?? []) as { answers: number }[]),
+    reportId: briefing.value.reportId,
+    reports: briefing.value.reports,
   };
 }
 

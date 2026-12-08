@@ -15,6 +15,14 @@
 // there is one, else the newest. Issues with no summary yet and newsletters switched off
 // are left out. At most 200 issues, the newest by received time.
 //
+// Reports (runs 54 to 56, Thalia 2026-12-07): when the user has reports, the briefing is
+// one report's: its delivery time and zone, and only its newsletters (mail issues go with
+// the first report, which stands for the mailbox until run 58). With no choice, or a
+// choice that is not one of the user's reports, it is the first (oldest) report. With one
+// report the window is as above. With several, one pull fetches every newsletter, so an
+// issue of the evening report's newsletter may be stored by the morning pull: each report's
+// window then starts at its own previous delivery, so nothing falls between two reports.
+//
 // Names, subjects and summaries come from newsletters (untrusted): only well-formed items
 // pass, and the script cleans them for speech.
 
@@ -31,6 +39,10 @@ export interface LoadedBriefing {
   feedOrder: string[];
   /** Oldest received first. */
   items: BriefingItem[];
+  /** The report this briefing is for; null for a user with no report yet. */
+  reportId: string | null;
+  /** The user's reports, oldest first (empty with none). Names are the user's own. */
+  reports: { id: string; name: string }[];
 }
 
 export type LoadBriefingResult = { ok: true; value: LoadedBriefing } | { ok: false; error: "load_failed" };
@@ -46,6 +58,8 @@ export interface LoadOptions {
   /** PULL_LEAD_MINUTES (lib/schedule/budget.ts, leadMinutesFromEnv). */
   leadMinutes: number;
   now?: Date;
+  /** The report to play (from the page's address; checked against the user's own). */
+  reportId?: string;
 }
 
 export const MAX_BRIEFING_ITEMS = 200;
@@ -108,22 +122,62 @@ export async function loadLatestBriefing(readers: BriefingReaders, options: Load
   const length = str(s.summary_length) ?? DEFAULTS.length;
   const feedOrder = Array.isArray(s.feed_order) ? s.feed_order.filter(isUuid).map((id) => id.toLowerCase()) : [];
 
+  // 1b. Reports (own rows under RLS), oldest first as the database orders them.
+  const [reportsRead, reportFeedsRead] = await Promise.all([
+    user.from("reports").select("id, name, delivery_time, timezone, created_at").order("created_at", { ascending: true }),
+    user.from("report_feeds").select("report_id, feed_id"),
+  ]);
+  if (reportsRead.error || reportFeedsRead.error) return fail;
+  const reports = ((reportsRead.data ?? []) as Row[])
+    .filter((r) => isUuid(r.id) && str(r.name) && str(r.delivery_time) && str(r.timezone))
+    .map((r) => ({
+      id: (r.id as string).toLowerCase(),
+      name: str(r.name) as string,
+      deliveryTime: str(r.delivery_time) as string,
+      timezone: str(r.timezone) as string,
+      createdAt: str(r.created_at) ?? "",
+    }))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const wanted = isUuid(options.reportId) ? options.reportId.toLowerCase() : null;
+  const report = reports.find((r) => r.id === wanted) ?? reports[0] ?? null;
+  const reportFeeds = new Set(
+    ((reportFeedsRead.data ?? []) as Row[])
+      .filter((rf) => report && str(rf.report_id)?.toLowerCase() === report.id)
+      .map((rf) => str(rf.feed_id)?.toLowerCase()),
+  );
+  const isFirstReport = !!report && report.id === reports[0].id;
+
   // 2. The window, from the scheduled pull's own math.
-  let deliveryAt: Date;
-  try {
-    const raw = await readers.rpc("delivery_due_at", {
-      p_now: now.toISOString(),
-      p_time: deliveryTime,
-      p_tz: timezone,
-      p_lead_minutes: lead,
-    });
-    if (!isInstant(raw)) return fail;
-    deliveryAt = new Date(raw);
-  } catch {
-    return fail;
+  const dueAt = async (at: Date, leadMinutes: number): Promise<Date | null> => {
+    try {
+      const raw = await readers.rpc("delivery_due_at", {
+        p_now: at.toISOString(),
+        p_time: report?.deliveryTime ?? deliveryTime,
+        p_tz: report?.timezone ?? timezone,
+        p_lead_minutes: leadMinutes,
+      });
+      return isInstant(raw) ? new Date(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+  const deliveryAt = await dueAt(now, lead);
+  if (!deliveryAt) return fail;
+  let windowStart = new Date(deliveryAt.getTime() - lead * 60_000).toISOString();
+  if (reports.length > 1) {
+    // The delivery before this one (deliveries are one per local day).
+    const previous = await dueAt(new Date(deliveryAt.getTime() - 60_000), 0);
+    if (!previous) return fail;
+    windowStart = previous.toISOString();
   }
-  const windowStart = new Date(deliveryAt.getTime() - lead * 60_000).toISOString();
-  const empty: LoadedBriefing = { deliveryAt: deliveryAt.toISOString(), windowStart, feedOrder, items: [] };
+  const empty: LoadedBriefing = {
+    deliveryAt: deliveryAt.toISOString(),
+    windowStart,
+    feedOrder,
+    items: [],
+    reportId: report?.id ?? null,
+    reports: reports.map(({ id, name }) => ({ id, name })),
+  };
 
   // 3. Issues stored in the window (own rows under RLS).
   const issuesRead = await user
@@ -167,6 +221,8 @@ export async function loadLatestBriefing(readers: BriefingReaders, options: Load
     const feedId = str(issue.feed_id)?.toLowerCase() ?? null;
     const feed = feedId ? feeds.get(feedId) : undefined;
     if (feedId && (!feed || feed.included !== true)) continue;
+    // A report holds its own newsletters; mail issues go with the first report.
+    if (report && (feedId ? !reportFeeds.has(feedId) : !isFirstReport)) continue;
     const item = parseBriefingItem({
       id: issue.id,
       feed_id: issue.feed_id ?? null,

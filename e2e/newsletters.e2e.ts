@@ -9,6 +9,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { E2E_USER } from "./e2e-user.mjs";
 import { signIn } from "./sign-in";
 
 const FAKE_SUPABASE = `http://127.0.0.1:${Number(process.env.FAKE_AUTH_PORT ?? 54329)}`;
@@ -257,4 +258,76 @@ test("after picking, one button gets the briefing now: it is the main action, th
   // The pull here is the UI tests' stand-in (the fake Supabase has no pipeline); then Listen opens.
   await button.click();
   await expect(page).toHaveURL(/\/listen$/, { timeout: 30_000 });
+});
+
+async function seedFeeds(page: Page, feeds: { id: string; title: string; feed_url: string; included?: boolean }[], tier?: "free" | "paid") {
+  const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
+    data: { email: E2E_USER.email, password: E2E_USER.password },
+  });
+  const userId = (await login.json()).user.id as string;
+  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, {
+    data: { user_id: userId, feeds, newsletters: [], summaries: [], ...(tier ? { tier } : {}) },
+  });
+  expect(r.ok()).toBe(true);
+}
+
+const FOUR = [
+  { id: "11111111-1111-4111-8111-111111111111", title: "The Invented Ledger", feed_url: "https://ledger.invented.example/rss" },
+  { id: "22222222-2222-4222-8222-222222222222", title: "Harbor Notes", feed_url: "https://harbor.invented.example/rss" },
+  { id: "33333333-3333-4333-8333-333333333333", title: "Kitchen Table", feed_url: "https://kitchen.invented.example/rss" },
+  { id: "44444444-4444-4444-8444-444444444444", title: "Orchard Weekly", feed_url: "https://orchard.invented.example/rss", included: false },
+];
+
+test("free plan: up to 3 newsletters on; switching on a 4th says so and changes nothing (run 53)", async ({ page }) => {
+  await seedFeeds(page, FOUR);
+  await page.reload();
+  await expect(page.getByTestId("plan-line")).toHaveText("Free plan: up to 3 newsletters. 3 of 3 on.");
+  const fourth = page.getByRole("switch", { name: /Orchard Weekly/ });
+  await expect(fourth).toHaveAttribute("aria-checked", "false");
+  await fourth.click();
+  await expect(page.getByTestId("picker-status")).toHaveText("The free plan includes up to 3 newsletters. Switch one off to add another.");
+  await expect(fourth).toHaveAttribute("aria-checked", "false");
+  expect((await storedFeeds(page)).filter((f) => f.included)).toHaveLength(3);
+  await checkScreen(page, "free plan at its limit");
+  // Switching one off makes room.
+  await page.getByRole("switch", { name: /Harbor Notes/ }).click();
+  await expect(page.getByTestId("plan-line")).toHaveText("Free plan: up to 3 newsletters. 2 of 3 on.");
+  await fourth.click();
+  await expect(fourth).toHaveAttribute("aria-checked", "true");
+});
+
+test("paid plan: no plan line and no limit (run 53)", async ({ page }) => {
+  await seedFeeds(page, FOUR, "paid");
+  await page.reload();
+  await expect(page.getByTestId("feed-list")).toBeVisible();
+  await expect(page.getByTestId("plan-line")).toHaveCount(0);
+  const fourth = page.getByRole("switch", { name: /Orchard Weekly/ });
+  await fourth.click();
+  await expect(fourth).toHaveAttribute("aria-checked", "true");
+  expect((await storedFeeds(page)).filter((f) => f.included)).toHaveLength(4);
+});
+
+test("free plan: switched-on mail senders count toward the 3 (run 58)", async ({ page }) => {
+  const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
+    data: { email: E2E_USER.email, password: E2E_USER.password },
+  });
+  const userId = (await login.json()).user.id as string;
+  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, {
+    data: {
+      user_id: userId,
+      feeds: FOUR.slice(0, 2),
+      senders: [
+        { sender_address: "news@sender1.invented.example", included: true },
+        { sender_address: "news@sender2.invented.example", included: false },
+      ],
+    },
+  });
+  expect(r.ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByTestId("plan-line")).toHaveText("Free plan: up to 3 newsletters. 3 of 3 on, including 1 mail sender.");
+  // Two newsletters and one mail sender are on: a third newsletter is refused.
+  await page.getByRole("switch", { name: /Harbor Notes/ }).click();
+  await expect(page.getByTestId("plan-line")).toHaveText("Free plan: up to 3 newsletters. 2 of 3 on, including 1 mail sender.");
+  await page.getByRole("switch", { name: /Harbor Notes/ }).click();
+  await expect(page.getByRole("switch", { name: /Harbor Notes/ })).toHaveAttribute("aria-checked", "true");
 });

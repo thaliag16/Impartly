@@ -131,6 +131,30 @@ const TABLES: TableSpec[] = [
     readCols: "user_id, day, answers",
     update: ["answers", 0],
   },
+  {
+    // Set by hand by the project owner (run 53); users only read their own.
+    name: "account_tiers",
+    access: "own-read",
+    key: "user_id",
+    readCols: "user_id, tier",
+    update: ["tier", "paid"],
+  },
+  {
+    // Written by the server only (run 54); the seeded web_feeds row makes each user's first report.
+    name: "reports",
+    access: "own-read",
+    key: "id",
+    readCols: "id, user_id, name, delivery_time, timezone, created_at",
+    update: ["name", "changed"],
+  },
+  {
+    // One seeded row per user: their seeded newsletter in their first report.
+    name: "report_feeds",
+    access: "own-read",
+    key: "report_id",
+    readCols: "report_id, feed_id, user_id",
+    update: ["feed_id", "00000000-0000-4000-8000-000000000000"],
+  },
 ];
 
 const RENDER_LOG_INSERT =
@@ -192,6 +216,14 @@ describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
       ids[label].answer_usage = (
         await q("insert into public.answer_usage (user_id, day, answers) values ($1, current_date, 1) returning user_id", [id])
       ).rows[0].user_id;
+      ids[label].account_tiers = (
+        await q("insert into public.account_tiers (user_id, tier) values ($1, 'free') returning user_id", [id])
+      ).rows[0].user_id;
+      // Made by the database when the seeded newsletter was picked (run 54).
+      ids[label].reports = (await q("select id from public.reports where user_id = $1", [id])).rows[0].id;
+      ids[label].report_feeds = (
+        await q("select report_id from public.report_feeds where user_id = $1", [id])
+      ).rows[0].report_id;
     }
     for (const t of TABLES) rows[t.name] = { A: ids.A[t.name], B: ids.B[t.name] };
 
@@ -221,6 +253,17 @@ describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
       answer_usage: (owner) => [
         "insert into public.answer_usage (user_id, day, answers) values ($1, date '2020-01-01' + $2::int, 1)",
         [owner, Math.floor(Math.random() * 3000)],
+      ],
+      // One row per user: the seeded row is there, so this sets it (as the owner would by hand).
+      account_tiers: (owner) => [
+        "insert into public.account_tiers (user_id, tier) values ($1, 'paid') on conflict (user_id) do update set tier = excluded.tier",
+        [owner],
+      ],
+      reports: (owner) => ["insert into public.reports (user_id, name) values ($1, 'Another')", [owner]],
+      report_feeds: (owner) => [
+        // A newsletter of its own (switched off, so the database does not file it first).
+        "with f as (insert into public.web_feeds (user_id, feed_url, feed_format, title, included) values ($1, 'https://another.example/feed', 'rss', 'Another', false) returning id, user_id) insert into public.report_feeds (report_id, feed_id, user_id) select r.id, f.id, f.user_id from public.reports r, f where r.user_id = $1",
+        [owner],
       ],
     };
   }, 60_000);
