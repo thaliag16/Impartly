@@ -191,8 +191,8 @@ export async function loadLatestBriefing(readers: BriefingReaders, options: Load
   if (issues.length === 0) return { ok: true, value: empty };
 
   // 4. Their summaries (a summary is always written after its issue is stored, so the
-  //    same lower bound applies) and the feed names.
-  const [summariesRead, feedsRead] = await Promise.all([
+  //    same lower bound applies), the feed names, and the mail senders' switches.
+  const [summariesRead, feedsRead, sendersRead] = await Promise.all([
     user
       .from("summaries")
       .select("newsletter_id, length, summary_text, created_at")
@@ -200,8 +200,9 @@ export async function loadLatestBriefing(readers: BriefingReaders, options: Load
       .order("created_at", { ascending: false })
       .limit(MAX_SUMMARY_ROWS),
     user.from("web_feeds").select("id, title, included"),
+    user.from("newsletter_sources").select("sender_address, included"),
   ]);
-  if (summariesRead.error || feedsRead.error) return fail;
+  if (summariesRead.error || feedsRead.error || sendersRead.error) return fail;
 
   const chosen = new Map<string, Row>();
   for (const row of (summariesRead.data ?? []) as Row[]) {
@@ -212,6 +213,15 @@ export async function loadLatestBriefing(readers: BriefingReaders, options: Load
     if (!current || (current.length !== length && row.length === length)) chosen.set(id, row);
   }
   const feeds = new Map(((feedsRead.data ?? []) as Row[]).map((f) => [str(f.id)?.toLowerCase(), f]));
+  // Mail from a switched-off sender drops out (run 60): a free account's sender found over
+  // the limit is added switched off after its first issue is stored. A sender with no row
+  // yet plays (the pull adds the row after storing).
+  const sendersOff = new Set(
+    ((sendersRead.data ?? []) as Row[])
+      .filter((s) => s.included === false)
+      .map((s) => str(s.sender_address)?.toLowerCase())
+      .filter((a): a is string => !!a),
+  );
 
   const items: BriefingItem[] = [];
   for (const issue of issues) {
@@ -221,6 +231,7 @@ export async function loadLatestBriefing(readers: BriefingReaders, options: Load
     const feedId = str(issue.feed_id)?.toLowerCase() ?? null;
     const feed = feedId ? feeds.get(feedId) : undefined;
     if (feedId && (!feed || feed.included !== true)) continue;
+    if (!feedId && sendersOff.has(str(issue.sender_address)?.toLowerCase() ?? "")) continue;
     // A report holds its own newsletters; mail issues go with the first report.
     if (report && (feedId ? !reportFeeds.has(feedId) : !isFirstReport)) continue;
     const item = parseBriefingItem({
