@@ -3,10 +3,13 @@
 // The picker's interactive part. Server actions arrive as props from page.tsx (this file
 // imports no server module). Every control is a real <button>, <input> or <label>;
 // results and errors are announced through a polite live region. Watermelon is used for
-// exactly one control at a time: "Add" while a new feed is previewed, otherwise "Find".
+// exactly one control at a time: "Add" while a new feed is previewed; "Get my briefing now"
+// when newsletters are on and the search box is empty; otherwise "Find".
 
+import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { matchPicks } from "../../lib/feeds/search";
+import type { BriefNowOutcome } from "../../lib/feeds/brief-now";
 import {
   ERROR_MESSAGES,
   type AddOutcome,
@@ -24,6 +27,7 @@ export interface PickerActions {
   add(query: string): Promise<AddOutcome>;
   setIncluded(feedId: string, included: boolean): Promise<ChangeOutcome>;
   remove(feedId: string): Promise<ChangeOutcome>;
+  briefNow(): Promise<BriefNowOutcome>;
 }
 
 type Message = { kind: "error" | "done"; text: string };
@@ -51,11 +55,17 @@ export function Picker({
   catalog,
   actions,
   listUnavailable,
+  freeLimit = null,
+  mailOn = 0,
 }: {
   feeds: FeedRow[];
   catalog: CatalogPick[];
   actions: PickerActions;
   listUnavailable: boolean;
+  /** Most newsletters on at once on the free plan; null on paid (run 53). */
+  freeLimit?: number | null;
+  /** Switched-on mail senders, which count toward the free limit too (run 58). */
+  mailOn?: number;
 }) {
   const inputId = useId();
   const hintId = useId();
@@ -70,6 +80,9 @@ export function Picker({
   const matches = matchPicks(catalog, query);
   const added = preview ? feeds.find((f) => f.feed_url === preview.feedUrl) : undefined;
   const addIsMain = !!preview && !added;
+  const anyOn = feeds.some((f) => f.included);
+  const briefIsMain = anyOn && !addIsMain && query.trim() === "";
+  const router = useRouter();
 
   const fail = (error: PickerError | "not_yours", detail?: string) => setMessage({ kind: "error", text: detail ?? ERROR_MESSAGES[error] });
 
@@ -108,6 +121,22 @@ export function Picker({
         text: out.inserted ? `Added ${out.title}.` : `${out.title} was already in your list. It is switched on.`,
       });
       inputRef.current?.focus();
+    });
+
+  // One button does both: fetch and summarize what was just picked, then /listen makes the audio.
+  const getBriefing = () =>
+    run("brief", async () => {
+      setPreview(null);
+      setConfirmRemove(null);
+      setMessage({ kind: "done", text: "Getting your newsletters and summarizing them. This can take up to a minute." });
+      const out = await actions.briefNow();
+      if ("error" in out) {
+        return out.error === "signed_out"
+          ? fail("signed_out")
+          : fail("failed", "Could not get your newsletters right now. Please try again; your briefing still comes at your delivery time.");
+      }
+      setMessage({ kind: "done", text: "Opening your briefing." });
+      router.push("/listen");
     });
 
   const toggle = (f: FeedRow) =>
@@ -166,7 +195,7 @@ export function Picker({
             />
             <button
               type="submit"
-              className={addIsMain ? "px-btn" : "px-btn px-btn-primary"}
+              className={addIsMain || briefIsMain ? "px-btn" : "px-btn px-btn-primary"}
               disabled={!!busy}
               data-testid="find"
             >
@@ -206,6 +235,27 @@ export function Picker({
           </div>
         ) : null}
       </section>
+
+      {anyOn ? (
+        <section className="px-card" aria-labelledby={`${inputId}-brief`} data-testid="brief-now">
+          <h2 id={`${inputId}-brief`} className="px-h2">
+            Ready to listen?
+          </h2>
+          <p className="px-body">
+            Hear the newest issue of each newsletter you just picked, right now. Your regular briefing still comes at
+            your delivery time.
+          </p>
+          <button
+            type="button"
+            className={briefIsMain ? "px-btn px-btn-primary" : "px-btn"}
+            disabled={!!busy}
+            onClick={getBriefing}
+            data-testid="brief-now-button"
+          >
+            {busy === "brief" ? "Getting your newsletters…" : "Get my briefing now"}
+          </button>
+        </section>
+      ) : null}
 
       <div aria-live="polite" className="px-field" data-testid="picker-status">
         {message ? (
@@ -270,6 +320,13 @@ export function Picker({
         <h2 id={`${inputId}-mine`} className="px-h2">
           Your newsletters
         </h2>
+        {freeLimit != null && !listUnavailable ? (
+          <p className="px-label px-muted" data-testid="plan-line">
+            {`Free plan: up to ${freeLimit} newsletters. ${feeds.filter((f) => f.included).length + mailOn} of ${freeLimit} on${
+              mailOn > 0 ? `, including ${mailOn} mail sender${mailOn === 1 ? "" : "s"}` : ""
+            }.`}
+          </p>
+        ) : null}
         {listUnavailable ? (
           <p className="px-alert" role="alert">
             Your list could not be loaded right now. Please reload the page.

@@ -16,10 +16,12 @@
     "test:e2e": "playwright test",
     "fetch:models": "node scripts/fetch-models.mjs",
     "test:models": "vitest run --config vitest.models.config.mts",
+    "bench:render": "playwright test --config playwright.bench.config.ts",
     "eval:summaries": "vitest run --config vitest.eval.config.mts",
     "verify:catalog": "VERIFY_CATALOG=1 vitest run --config vitest.catalog.config.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
     "@fontsource/dm-sans": "5.3.0",
     "@fontsource/pixelify-sans": "5.3.0",
     "@fontsource/silkscreen": "5.3.0",
@@ -50,6 +52,11 @@
     "vitest": "5.1.1"
   },
   "overrides": {
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "tar": "8.1.5",
+    "cross-spawn": "7.1.2",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.11"
+    }
   }
 }

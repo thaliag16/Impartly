@@ -32,12 +32,12 @@ describe("render budget (GOAL.md section 6)", () => {
     expect(RENDER_BUDGET.maxSummaryCostUsd).toBeGreaterThan(0);
   });
 
-  it("stored clips are float32 mono at Kokoro's 24 kHz: 96,000 bytes per second", () => {
+  it("stored clips are 16-bit mono at Kokoro's 24 kHz: 48,000 bytes per second (run 33)", () => {
     expect(KOKORO_SAMPLE_RATE).toBe(24_000);
-    expect(clipBytes(1)).toBe(96_000);
-    expect(clipBytes(60)).toBe(5_760_000);
+    expect(clipBytes(1)).toBe(48_000); // 16-bit clips (run 33)
+    expect(clipBytes(60)).toBe(2_880_000);
     // The storage limit is about 26 minutes of audio.
-    expect(RENDER_BUDGET.maxClipBytes / clipBytes(60)).toBeCloseTo(26.04, 1);
+    expect(RENDER_BUDGET.maxClipBytes / clipBytes(60)).toBeCloseTo(52.08, 1);
   });
 
   it("a typical briefing is within budget", () => {
@@ -79,7 +79,8 @@ describe("render budget (GOAL.md section 6)", () => {
   });
 
   it("can report every flag at once", () => {
-    const b = checkBriefingBudget([row({ audioSeconds: 2000, renderedAudioSeconds: 200, renderSeconds: 400 })]);
+    // 4000 s is 192 MB of 16-bit clips, over the 150 MB storage limit.
+    const b = checkBriefingBudget([row({ audioSeconds: 4000, renderedAudioSeconds: 200, renderSeconds: 400 })]);
     expect(b.over).toEqual(["real_time_factor", "render_time", "storage"]);
   });
 

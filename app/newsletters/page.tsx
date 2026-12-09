@@ -6,13 +6,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { catalogPicks } from "../../lib/feeds/picker";
+import { FREE_FEED_LIMIT } from "../../lib/feeds/types";
 import type { FeedRow } from "../../lib/feeds/types";
 import { loadCatalog } from "../../lib/sources/web/catalog";
 import { createComponentClient, getComponentUser } from "../../lib/supabase/server";
-import { addAction, previewAction, removeAction, setIncludedAction } from "./actions";
+import { addAction, briefNowAction, previewAction, removeAction, setIncludedAction } from "./actions";
 import { Picker } from "./picker";
 
 export const dynamic = "force-dynamic";
+// "Get my briefing now" pulls and summarizes inside one server action (lib/feeds/brief-now.ts).
+export const maxDuration = 60;
 
 export default async function NewslettersPage() {
   const client = await createComponentClient();
@@ -24,6 +27,12 @@ export default async function NewslettersPage() {
     .select("id, title, homepage_url, feed_url, included, last_fetched_at, last_error")
     .order("created_at");
   const feeds = (data ?? []) as FeedRow[];
+  // No row means free (run 53). The limit itself is enforced in the database.
+  const { data: tierRows } = await client.from("account_tiers").select("tier");
+  const freeLimit = tierRows?.[0]?.tier === "paid" ? null : FREE_FEED_LIMIT;
+  // Switched-on mail senders count toward the free limit too (run 58).
+  const { data: senderRows } = await client.from("newsletter_sources").select("included");
+  const mailOn = ((senderRows ?? []) as { included: boolean }[]).filter((s) => s.included).length;
 
   return (
     <main className="px-page">
@@ -32,6 +41,9 @@ export default async function NewslettersPage() {
           impartly
         </Link>
         <nav aria-label="Pages" className="px-row">
+          <Link href="/reports" className="px-btn px-btn-quiet">
+            Reports
+          </Link>
           <Link href="/settings" className="px-btn px-btn-quiet">
             Delivery time
           </Link>
@@ -53,8 +65,10 @@ export default async function NewslettersPage() {
       <Picker
         feeds={feeds}
         listUnavailable={!!error}
+        freeLimit={freeLimit}
+        mailOn={mailOn}
         catalog={catalogPicks(loadCatalog())}
-        actions={{ preview: previewAction, add: addAction, setIncluded: setIncludedAction, remove: removeAction }}
+        actions={{ preview: previewAction, add: addAction, setIncluded: setIncludedAction, remove: removeAction, briefNow: briefNowAction }}
       />
     </main>
   );

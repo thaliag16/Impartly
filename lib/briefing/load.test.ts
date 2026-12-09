@@ -109,10 +109,18 @@ describe("loadLatestBriefing", () => {
     expect(t.rpcCalls[0]).toEqual(["delivery_due_at", { p_now: NOW.toISOString(), p_time: "07:00", p_tz: "UTC", p_lead_minutes: 30 }]);
     expect(out).toEqual({
       ok: true,
-      value: { deliveryAt: "2026-11-24T15:00:00.000Z", windowStart: "2026-11-24T14:30:00.000Z", feedOrder: [], items: [] },
+      value: {
+        deliveryAt: "2026-11-24T15:00:00.000Z",
+        windowStart: "2026-11-24T14:30:00.000Z",
+        feedOrder: [],
+        items: [],
+        // No reports yet (run 56): no report to name.
+        reportId: null,
+        reports: [],
+      },
     });
     // No issues: no summary or feed read.
-    expect(t.reads).toEqual(["user_settings", "newsletters"]);
+    expect(t.reads).toEqual(["user_settings", "reports", "report_feeds", "newsletters"]);
   });
 
   it("picks the user's length, else the newest; names from the feed, else the sender; skips switched-off and unsummarized", async () => {
@@ -150,7 +158,37 @@ describe("loadLatestBriefing", () => {
     ]);
   });
 
-  it.each(["user_settings", "newsletters", "summaries", "web_feeds", "rpc"])("a failed read (%s) fails the load", async (failOn) => {
+  it("skips mail from a sender that is switched off, matching the address in any case (run 60)", async () => {
+    // A free account's 4th sender is added switched off by the pull that finds it (run 58),
+    // and a sender the listener switches off drops out at once (run 21's decision).
+    const OFF = "11111111-1111-4111-8111-111111111111";
+    const NO_ROW = "22222222-2222-4222-8222-222222222222";
+    const t = readers({
+      user_settings: [{ delivery_time: "07:00:00", timezone: "UTC", summary_length: "brief", feed_order: [] }],
+      newsletters: [
+        issue(I3, null, "2026-11-24T14:00:00Z", { sender_address: "on@invented.example" }),
+        issue(OFF, null, "2026-11-24T13:00:00Z", { sender_address: "Off@Invented.example" }),
+        // A sender with no row yet (the pull adds rows after storing): plays as before.
+        issue(NO_ROW, null, "2026-11-24T12:00:00Z", { sender_address: "new@invented.example" }),
+      ],
+      summaries: [
+        { newsletter_id: I3, length: "brief", summary_text: "On." },
+        { newsletter_id: OFF, length: "brief", summary_text: "Should not play." },
+        { newsletter_id: NO_ROW, length: "brief", summary_text: "New." },
+      ],
+      newsletter_sources: [
+        { sender_address: "on@invented.example", included: true },
+        { sender_address: "off@invented.example", included: false },
+      ],
+    });
+    const out = await loadLatestBriefing(t.readers, { leadMinutes: 30, now: NOW });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.value.items.map((i) => i.summary)).toEqual(["New.", "On."]);
+    expect(t.reads).toContain("newsletter_sources");
+  });
+
+  it.each(["user_settings", "reports", "report_feeds", "newsletters", "summaries", "web_feeds", "newsletter_sources", "rpc"])("a failed read (%s) fails the load", async (failOn) => {
     const t = readers({ newsletters: [issue(I1, F1, "2026-11-24T10:00:00Z")] }, { failOn });
     expect(await loadLatestBriefing(t.readers, { leadMinutes: 30, now: NOW })).toEqual({ ok: false, error: "load_failed" });
   });

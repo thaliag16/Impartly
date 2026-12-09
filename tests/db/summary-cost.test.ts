@@ -1,4 +1,4 @@
-// Summary cost on a real Postgres (supabase/migrations/20261124210000_summary_cost.sql plus
+// Summary cost on a real Postgres (supabase/migrations/20261208120000_summary_cost.sql plus
 // lib/pipeline): the usage table (server-written, owner-read), never summarizing an issue
 // that will not be played (switched-off feed, stored before the briefing's window), never
 // paying twice for the same text (copied within a run and across runs), and the usage of

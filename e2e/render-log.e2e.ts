@@ -76,6 +76,7 @@ test("a render writes exactly one row of counts and timings; a cached reload wri
       "device_class",
       "id",
       "render_seconds",
+      "render_path",
       "rendered",
       "rendered_audio_seconds",
       "sentences",
@@ -84,7 +85,7 @@ test("a render writes exactly one row of counts and timings; a cached reload wri
       "voice",
     ].sort(),
   );
-  expect(row).toMatchObject({ user_id: userId, voice: "af_heart", speed: 1, cached: 0, device_class: "desktop" });
+  expect(row).toMatchObject({ user_id: userId, voice: "af_heart", speed: 1, cached: 0, device_class: "desktop", render_path: "stand-in" });
   expect(row.rendered).toBe(row.sentences);
   expect(row.sentences as number).toBeGreaterThanOrEqual(4); // opening, lead-in, two summary sentences, close
   expect(row.chars as number).toBeGreaterThan(50);

@@ -14,14 +14,14 @@
 //     minute. Slower than that, rendering ahead falls behind listening.
 //   * at most 300 s of rendering per briefing (every render of it summed: a voice change
 //     renders it again): /listen renders before Play is offered, so this is the wait.
-//   * at most 150 MB of clips per briefing: float32 mono at 24 kHz is 5.76 MB a minute,
-//     so about 26 minutes of audio. iOS Safari may evict a site's storage under pressure,
+//   * at most 150 MB of clips per briefing: 16-bit mono at 24 kHz is 2.88 MB a minute
+//     (run 33; float32 before), so about 52 minutes of audio. iOS Safari may evict a site's storage under pressure,
 //     and the player also holds the briefing as one 16-bit file in memory.
 // The briefing's storage is its largest single render, not the sum: clips of an old voice
 // or speed are deleted after each render (lib/briefing/render-ahead.ts, pruneClips).
 
 export const KOKORO_SAMPLE_RATE = 24_000;
-const BYTES_PER_SAMPLE = 4; // float32, as cacheApiClipStore stores clips
+const BYTES_PER_SAMPLE = 2; // 16-bit, as cacheApiClipStore stores clips (run 33)
 
 /** The full-briefing size used to project the summarizer's cost: the pipeline's cap. */
 export const SUMMARIES_PER_FULL_BRIEFING = 30; // lib/pipeline/run.ts, maxSummariesPerRun

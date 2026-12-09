@@ -487,8 +487,9 @@ describe.skipIf(!databaseUrl)("scheduled pull on real Postgres", () => {
       expect((await q("select * from net.http_request_queue")).rows).toEqual([]);
     });
 
-    it("with both secrets, POSTs to the route with the bearer secret read from Vault", async () => {
+    it("with both secrets and a user due, POSTs to the route with the bearer secret read from Vault", async () => {
       const secret = "invented-cron-secret-for-tests-0123456789";
+      await addFeed(await newUser(), "https://a.example/feed"); // a new user with a feed is due its first pull
       await q("select vault.create_secret('https://impartly.example/api/cron/pull', 'impartly_pull_url')");
       await q("select vault.create_secret($1, 'impartly_cron_secret')", [secret]);
       expect((await one(tickSql)).id).not.toBeNull();
@@ -501,6 +502,64 @@ describe.skipIf(!databaseUrl)("scheduled pull on real Postgres", () => {
           timeout_milliseconds: 65000,
         },
       ]);
+    });
+
+    describe("skips the call when nobody is due (run 34)", () => {
+      const setSecrets = async () => {
+        await q("select vault.create_secret('https://impartly.example/api/cron/pull', 'impartly_pull_url')");
+        await q("select vault.create_secret($1, 'impartly_cron_secret')", ["invented-cron-secret-for-tests-0123456789"]);
+      };
+      const posted = async () => (await q("select * from net.http_request_queue")).rows.length;
+
+      it("no users, or only switched-off feeds: no request", async () => {
+        await setSecrets();
+        expect((await one(tickSql)).id).toBeNull();
+        await addFeed(await newUser(), "https://a.example/feed", { included: false });
+        expect((await one(tickSql)).id).toBeNull();
+        expect(await posted()).toBe(0);
+      });
+
+      it("a pull already done for the latest delivery, a lease held or a retry ahead: no request; a lapsed lease: one", async () => {
+        await setSecrets();
+        const a = await newUser();
+        await addFeed(a, "https://a.example/feed");
+        await q("update private.pull_schedule set completed_for = now() + interval '2 days' where user_id = $1", [a]);
+        expect((await one(tickSql)).id).toBeNull();
+        await q("update private.pull_schedule set completed_for = null, lease_owner = gen_random_uuid(), lease_expires_at = now() + interval '1 minute' where user_id = $1", [a]);
+        expect((await one(tickSql)).id).toBeNull();
+        await q("update private.pull_schedule set lease_owner = null, lease_expires_at = null, next_retry_at = now() + interval '10 minutes' where user_id = $1", [a]);
+        expect((await one(tickSql)).id).toBeNull();
+        expect(await posted()).toBe(0);
+        await q("update private.pull_schedule set next_retry_at = null, lease_owner = gen_random_uuid(), lease_expires_at = now() - interval '1 second' where user_id = $1", [a]);
+        expect((await one(tickSql)).id).not.toBeNull();
+        expect(await posted()).toBe(1);
+      });
+
+      it("pull_any_due agrees with pull_claim_next, lead time included", async () => {
+        const a = await newUser({ time: "07:00", tz: "UTC" });
+        await addFeed(a, "https://a.example/feed");
+        await q("update private.pull_schedule set completed_for = '2026-11-24 07:00Z' where user_id = $1", [a]);
+        const due = async (now: string, lead: number) =>
+          (await one("select private.pull_any_due($1::timestamptz, $2) as due", [now, lead])).due;
+        // 06:15 the next day: due with a 60-minute lead (from 06:00), not with 30 (from 06:30).
+        expect(await due("2026-11-25 06:15Z", 30)).toBe(false);
+        expect(await due("2026-11-25 06:15Z", 60)).toBe(true);
+        expect(await due("2026-11-25 06:30Z", 30)).toBe(true);
+        const claim = await one("select public.pull_claim_next('2026-11-25 06:15Z', 30, 120, gen_random_uuid()) as c");
+        expect(claim.c).toBeNull();
+      });
+
+      it("reads the lead time from the optional impartly_pull_lead_minutes Vault secret, else 30", async () => {
+        await setSecrets();
+        const lead = async () => (await one("select private.cron_pull_lead_minutes() as m")).m;
+        expect(await lead()).toBe(30);
+        await q("select vault.create_secret('60', 'impartly_pull_lead_minutes')");
+        expect(await lead()).toBe(60);
+        for (const bad of ["abc", "-5", "999", ""]) {
+          await q("update vault.secrets set secret = $1 where name = 'impartly_pull_lead_minutes'", [bad]);
+          expect(await lead(), bad).toBe(30);
+        }
+      });
     });
 
     it("refuses a URL that is not https", async () => {
@@ -540,6 +599,8 @@ describe.skipIf(!databaseUrl)("scheduled pull on real Postgres", () => {
       for (const actor of [{ kind: "anon" as const }, { kind: "user" as const, id: a }, { kind: "service" as const }]) {
         for (const sql of [
           "select private.cron_pull_tick()",
+          "select private.pull_any_due(now(), 30)",
+          "select private.cron_pull_lead_minutes()",
           "select private.delivery_due_at(now(), '07:00', 'UTC', interval '30 minutes')",
           "select private.local_to_instant('2026-11-24 07:00', 'UTC')",
           "select * from cron.job",

@@ -83,7 +83,10 @@ Supabase Cron calls `POST /api/cron/pull` on your deployment every 5 minutes (mi
 the users whose briefing is coming due, starting 30 minutes before their delivery time
 (`PULL_LEAD_MINUTES`, 0 to 360) so it is ready on time. A call stops before Vercel's
 60-second limit and the next one carries on where it stopped. Until both Vault secrets
-below exist, the job runs but calls nothing.
+below exist, the job runs but calls nothing. It also calls nothing on a tick when nobody
+is due (migration `20261205120000_cron_skip_idle.sql`), so most ticks cost no function
+call. If you change `PULL_LEAD_MINUTES`, add the same number as the optional Vault secret
+`impartly_pull_lead_minutes` so the job wakes the route that early (default 30).
 
 The route accepts only `Authorization: Bearer <CRON_SECRET>`, so the same secret goes in two
 places. Never commit it or paste it into an issue.

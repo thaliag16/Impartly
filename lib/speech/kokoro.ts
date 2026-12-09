@@ -10,6 +10,22 @@ import { splitSentences } from "./sentences";
 export const KOKORO_MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
 /** 8-bit quantized weights (onnx/model_quantized.onnx) on CPU and WASM. */
 export const KOKORO_CPU_DTYPE = "q8";
+/** Full-precision weights (onnx/model.onnx) on the graphics chip (WebGPU): kokoro-js's
+ * recommended dtype there; the 8-bit model's quantized operators run on the CPU anyway. */
+export const KOKORO_GPU_DTYPE = "fp32";
+
+/** Where the browser worker runs Kokoro: WebAssembly on the CPU, or WebGPU on the graphics chip. */
+export type KokoroDevice = "wasm" | "webgpu";
+
+/** What KokoroTTS.from_pretrained gets for each device. The only place a dtype is chosen. */
+export function kokoroLoadOptions(device: KokoroDevice): { dtype: typeof KOKORO_CPU_DTYPE | typeof KOKORO_GPU_DTYPE; device: KokoroDevice } {
+  return device === "webgpu" ? { dtype: KOKORO_GPU_DTYPE, device } : { dtype: KOKORO_CPU_DTYPE, device: "wasm" };
+}
+
+/** The pinned weights file each device loads (Transformers.js's file name for the dtype). */
+export function kokoroModelFile(device: KokoroDevice): string {
+  return kokoroLoadOptions(device).dtype === KOKORO_GPU_DTYPE ? "onnx/model.onnx" : "onnx/model_quantized.onnx";
+}
 
 export type RenderedSentence = {
   index: number;

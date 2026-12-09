@@ -27,9 +27,15 @@ export const KOKORO_VOICE_SHA256: Readonly<Record<BriefingVoice, string>> = Obje
   bm_daniel: "6b3194bbceffb746733cbc22c8f593dd44e401a71d53895a2dca891bc595a1e8",
 });
 
-/** Every Kokoro file the browser worker may fetch: model, tokenizer, config, two voices. */
+const isSha256 = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
+/** Every Kokoro file the browser worker may fetch: both models (8-bit for WASM, full precision
+ * for the graphics chip), tokenizer, config, two voices. A file listed in model-pins.json
+ * without a SHA-256 (waiting for its first CI fetch) is left out, so it can never load. */
 export const KOKORO_PINNED_FILES: readonly PinnedFile[] = Object.freeze([
-  ...KOKORO.files.map((file) => ({ repo: KOKORO.repo, revision: KOKORO.revision, path: file.path, sha256: file.sha256 })),
+  ...(KOKORO.files as { path: string; sha256?: string }[])
+    .filter((file): file is { path: string; sha256: string } => isSha256(file.sha256))
+    .map((file) => ({ repo: KOKORO.repo, revision: KOKORO.revision, path: file.path, sha256: file.sha256 })),
   ...BRIEFING_VOICES.map((voice) => ({
     repo: KOKORO.repo,
     revision: KOKORO.revision,
@@ -37,3 +43,12 @@ export const KOKORO_PINNED_FILES: readonly PinnedFile[] = Object.freeze([
     sha256: KOKORO_VOICE_SHA256[voice],
   })),
 ]);
+
+const MOONSHINE = modelPins.moonshine;
+
+/** Every Moonshine file the browser's speech-to-text worker may fetch (lib/speech/stt.worker.ts). */
+export const MOONSHINE_PINNED_FILES: readonly PinnedFile[] = Object.freeze(
+  (MOONSHINE.files as { path: string; sha256?: string }[])
+    .filter((file): file is { path: string; sha256: string } => isSha256(file.sha256))
+    .map((file) => ({ repo: MOONSHINE.repo, revision: MOONSHINE.revision, path: file.path, sha256: file.sha256 })),
+);

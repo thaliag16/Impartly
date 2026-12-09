@@ -24,7 +24,9 @@
 --    of at the same length, from the last 7 days, gets a copy of that summary instead of a
 --    model call (the same issue syndicated to two feeds, or a feed and its archive).
 --
--- Tested in tests/db/summary-cost.test.ts and tests/db/rls.test.ts.
+-- Tested in tests/db/summary-cost.test.ts and tests/db/rls.test.ts. Renamed from
+-- 20261124210000 when PR #42 was brought up to date (run 62), so it runs after the
+-- migrations merged since and keeps run 60's switched-off sender filter.
 
 create table public.summary_usage (
   id uuid primary key default gen_random_uuid(),
@@ -88,7 +90,7 @@ $$;
 
 -- ---------------------------------------------------------------------------------------
 -- The issues a summary may be asked for: the user's, received since p_since, stored since
--- p_stored_since (when given), not from a switched-off web feed, with no summary at
+-- p_stored_since (when given), not from a switched-off web feed or mail sender, with no summary at
 -- p_length yet. Shared by the two functions below.
 create or replace function private.pending_issues(
   p_user_id uuid,
@@ -107,6 +109,16 @@ as $$
     and (
       n.feed_id is null
       or exists (select 1 from public.web_feeds f where f.id = n.feed_id and f.included)
+    )
+    -- Mail from a switched-off sender (run 60, 20261207180000_switched_off_senders.sql).
+    and not (
+      n.connection_id is not null
+      and exists (
+        select 1 from public.newsletter_sources ns
+        where ns.user_id = p_user_id
+          and ns.sender_address = lower(n.sender_address)
+          and not ns.included
+      )
     )
     and not exists (
       select 1 from public.summaries s where s.newsletter_id = n.id and s.length = p_length

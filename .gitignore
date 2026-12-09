@@ -39,6 +39,7 @@ xcuserdata/
 next-env.d.ts
 test-results/
 playwright-report/
+bench-results/
 
 # ONNX Runtime WASM files, copied from node_modules at build (scripts/copy-ort-runtime.mjs)
 public/onnxruntime/

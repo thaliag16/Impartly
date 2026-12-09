@@ -7,16 +7,22 @@
 // budget (./render-budget.ts).
 //
 // Privacy: the row holds counts and timings only, plus a coarse device class ("mobile",
-// "desktop" or "unknown") read from the browser's own mobile flag or the pointer type.
+// "desktop" or "unknown") read from the browser's own mobile flag or the pointer type, and
+// which render path ran ("webgpu", "wasm-4", "wasm-1"; "stand-in" in the UI tests).
 // No user agent string, no IP address, no screen size, no sentence text.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isBriefingVoice, type BriefingVoice } from "../speech/pins";
 import { MAX_SPEED, MIN_SPEED, type RenderReport } from "./render-ahead";
 import { checkBriefingBudget, summarySpend, type BriefingBudget, type BudgetFlag } from "./render-budget";
+import { RENDER_PATHS, type RenderPath } from "./render-path";
 
 export const DEVICE_CLASSES = ["mobile", "desktop", "unknown"] as const;
 export type DeviceClass = (typeof DEVICE_CLASSES)[number];
+
+/** Which engine rendered (lib/briefing/render-path.ts), or the UI tests' stand-in tone renderer. */
+export const LOGGED_RENDER_PATHS = [...RENDER_PATHS, "stand-in"] as const;
+export type LoggedRenderPath = RenderPath | "stand-in";
 
 // Limits, the same as the table's checks.
 export const MAX_LOG_CHARS = 2_000_000;
@@ -38,6 +44,7 @@ export interface RenderLogInput {
   renderedAudioSeconds: number;
   renderSeconds: number;
   deviceClass: DeviceClass;
+  renderPath: LoggedRenderPath;
 }
 
 /** One row of public.render_log as written (user_id, id and created_at come from the database). */
@@ -53,6 +60,7 @@ export interface RenderLogRow {
   rendered_audio_seconds: number;
   render_seconds: number;
   device_class: DeviceClass;
+  render_path: LoggedRenderPath;
 }
 
 export type RenderLogError = "invalid_render_log";
@@ -74,9 +82,15 @@ const FIELDS = new Set<string>([
   "renderedAudioSeconds",
   "renderSeconds",
   "deviceClass",
+  "renderPath",
 ]);
 
-export function renderLogInput(report: RenderReport, deliveryAt: string, deviceClass: DeviceClass): RenderLogInput {
+export function renderLogInput(
+  report: RenderReport,
+  deliveryAt: string,
+  deviceClass: DeviceClass,
+  renderPath: LoggedRenderPath,
+): RenderLogInput {
   return {
     deliveryAt,
     voice: report.voice,
@@ -89,6 +103,7 @@ export function renderLogInput(report: RenderReport, deliveryAt: string, deviceC
     renderedAudioSeconds: report.renderedAudioSeconds,
     renderSeconds: report.renderSeconds,
     deviceClass,
+    renderPath,
   };
 }
 
@@ -133,6 +148,7 @@ export function parseRenderLog(
   const delivery = Date.parse(r.deliveryAt);
   if (!Number.isFinite(delivery) || delivery < EARLIEST_DELIVERY || delivery > now + MAX_DELIVERY_AHEAD_MS) return bad;
   if (!(DEVICE_CLASSES as readonly unknown[]).includes(r.deviceClass)) return bad;
+  if (!(LOGGED_RENDER_PATHS as readonly unknown[]).includes(r.renderPath)) return bad;
 
   return {
     ok: true,
@@ -148,6 +164,7 @@ export function parseRenderLog(
       rendered_audio_seconds: Math.min(renderedAudio, audio),
       render_seconds: ms(r.renderSeconds),
       device_class: r.deviceClass as DeviceClass,
+      render_path: r.renderPath as LoggedRenderPath,
     },
   };
 }

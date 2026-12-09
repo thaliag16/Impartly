@@ -15,9 +15,22 @@
 //   * GET  /rest/v1/newsletters, /rest/v1/summaries   the signed-in user's own rows (as RLS
 //                                      would allow), with select, `<col>=gte.<value>`, order
 //                                      and limit, as lib/briefing/load.ts reads them
+//   * GET  /rest/v1/account_tiers      the signed-in user's own tier row (no row: free); the
+//                                      free limit of 3 is applied in feeds_subscribe and
+//                                      feeds_set_included, refused with code IMP01 like the SQL
+//   * GET  /rest/v1/reports, /rest/v1/report_feeds   the signed-in user's own reports and
+//                                      which newsletters each holds, as seeded (run 56)
+//   * GET  /rest/v1/newsletter_sources the signed-in user's mail senders, as seeded; switched-on
+//                                      ones count toward the free limit (run 58)
+//   * POST /rest/v1/rpc/reports_create, reports_update, reports_set_feeds, reports_delete
+//                                      service key only; stand-ins for the SQL in
+//                                      20261207160000_reports_manage.sql (run 57), tested
+//                                      on real Postgres in tests/db/reports-manage.test.ts
+//   * GET  /rest/v1/answer_usage       the signed-in user's own daily answer counts (as RLS
+//                                      would allow), with `<col>=eq.<value>` (run 52)
 //   * any other GET /rest/v1/<table>   [] for a signed-in user (no database here)
 // Test controls (not part of Supabase): POST /__e2e/reset, POST /__e2e/exhaust-rate-limit,
-// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries }: invented rows for
+// POST /__e2e/seed-briefing ({ user_id, feeds, newsletters, summaries, tier, reports, senders, answer_usage }: invented rows for
 // one user), GET /__e2e/state. The SQL these stand in for is tested on real Postgres in tests/db/.
 
 import { randomUUID } from "node:crypto";
@@ -37,6 +50,11 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
   let newsletters = []; // { id, user_id, feed_id, sender_name, sender_address, subject, partial, received_at, created_at }
   let summaries = []; // { newsletter_id, user_id, length, summary_text, created_at }
   let renderLog = []; // { id, user_id, delivery_at, voice, speed, chars, ..., device_class, created_at }
+  let answerUsage = []; // { user_id, day, answers }
+  let tiers = []; // { user_id, tier }: no row means free (run 53)
+  let reports = []; // { id, user_id, name, delivery_time ("07:00:00"), timezone, created_at } (run 56)
+  let reportFeeds = []; // { report_id, feed_id, user_id }
+  let senders = []; // newsletter_sources: { id, user_id, sender_address, display_name, included } (run 58)
   let exhausted = false;
   const calls = [];
 
@@ -47,9 +65,25 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     newsletters = [];
     summaries = [];
     renderLog = [];
+    answerUsage = [];
+    tiers = [];
+    reports = [];
+    reportFeeds = [];
+    senders = [];
     exhausted = false;
     calls.length = 0;
   };
+
+  // The free plan's limit, as private.feeds_check_limit raises it (tested on real Postgres
+  // in tests/db/account-tiers.test.ts): 3 switched-on newsletters unless the tier is paid.
+  function checkFeedLimit(userId, isSelf) {
+    if (tiers.some((t) => t.user_id === userId && t.tier === "paid")) return;
+    // Switched-on mail senders count too (run 58, 20261207170000_mail_senders_limit.sql).
+    const on =
+      feeds.filter((f) => f.user_id === userId && f.included && !isSelf(f)).length +
+      senders.filter((x) => x.user_id === userId && x.included).length;
+    if (on >= 3) throw Object.assign(new Error("the free plan includes up to 3 newsletters"), { pgCode: "IMP01" });
+  }
 
   const rpc = {
     feeds_discovery_take({ p_user_id, p_limit, p_window_seconds }) {
@@ -62,6 +96,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       return true;
     },
     feeds_subscribe({ p_user_id, p_feed_url, p_feed_format, p_title, p_homepage_url, p_catalog_id }) {
+      checkFeedLimit(p_user_id, (f) => f.feed_url === p_feed_url);
       const existing = feeds.find((f) => f.user_id === p_user_id && f.feed_url === p_feed_url);
       if (existing) {
         existing.included = true;
@@ -86,6 +121,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     feeds_set_included({ p_user_id, p_feed_id, p_included }) {
       const f = feeds.find((x) => x.id === p_feed_id && x.user_id === p_user_id);
       if (!f) return false;
+      if (p_included) checkFeedLimit(p_user_id, (x) => x.id === p_feed_id);
       f.included = p_included;
       return true;
     },
@@ -100,7 +136,75 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     delivery_due_at({ p_now, p_time, p_tz, p_lead_minutes }) {
       return latestDeliveryDueAt(new Date(p_now), String(p_time).slice(0, 5), String(p_tz), Number(p_lead_minutes)).toISOString();
     },
+    // Reports (run 57), as the SQL: ownership, the free limits, and "on" means "in a report".
+    reports_create({ p_user_id, p_name, p_delivery_time, p_timezone }) {
+      if (!isPaid(p_user_id) && reports.some((r) => r.user_id === p_user_id)) {
+        throw Object.assign(new Error("the free plan includes one report"), { pgCode: "IMP01" });
+      }
+      const row = {
+        id: randomUUID(),
+        user_id: p_user_id,
+        name: String(p_name).trim(),
+        delivery_time: asDbTime(p_delivery_time),
+        timezone: p_timezone,
+        created_at: new Date().toISOString(),
+      };
+      reports.push(row);
+      return row.id;
+    },
+    reports_update({ p_user_id, p_report_id, p_name, p_delivery_time, p_timezone }) {
+      const r = reports.find((x) => x.id === p_report_id && x.user_id === p_user_id);
+      if (!r) return false;
+      Object.assign(r, { name: String(p_name).trim(), delivery_time: asDbTime(p_delivery_time), timezone: p_timezone });
+      if (firstReportOf(p_user_id)?.id === r.id) {
+        const s = settings.find((x) => x.user_id === p_user_id);
+        if (s) Object.assign(s, { delivery_time: r.delivery_time, timezone: r.timezone });
+      }
+      return true;
+    },
+    reports_set_feeds({ p_user_id, p_report_id, p_feed_ids }) {
+      const bad = () => Object.assign(new Error("unknown report or newsletter"), { pgCode: "22023" });
+      if (!reports.some((x) => x.id === p_report_id && x.user_id === p_user_id)) throw bad();
+      const ids = [...new Set(p_feed_ids ?? [])];
+      if (!ids.every((id) => feeds.some((f) => f.id === id && f.user_id === p_user_id))) throw bad();
+      const nextLinks = [
+        ...reportFeeds.filter((x) => x.report_id !== p_report_id),
+        ...ids.map((feed_id) => ({ report_id: p_report_id, feed_id, user_id: p_user_id })),
+      ];
+      const on = (f) => nextLinks.some((x) => x.feed_id === f.id);
+      const sendersOn = senders.filter((x) => x.user_id === p_user_id && x.included).length;
+      if (!isPaid(p_user_id) && feeds.filter((f) => f.user_id === p_user_id && on(f)).length + sendersOn > 3) {
+        throw Object.assign(new Error("the free plan includes up to 3 newsletters"), { pgCode: "IMP01" });
+      }
+      reportFeeds = nextLinks;
+      for (const f of feeds) if (f.user_id === p_user_id) f.included = on(f);
+      return null;
+    },
+    reports_delete({ p_user_id, p_report_id }) {
+      const first = firstReportOf(p_user_id);
+      if (!first || first.id === p_report_id || !reports.some((x) => x.id === p_report_id && x.user_id === p_user_id)) return false;
+      for (const link of reportFeeds.filter((x) => x.report_id === p_report_id)) {
+        const elsewhere = reportFeeds.some((x) => x.feed_id === link.feed_id && x.report_id !== p_report_id);
+        if (!elsewhere) reportFeeds.push({ report_id: first.id, feed_id: link.feed_id, user_id: p_user_id });
+      }
+      reportFeeds = reportFeeds.filter((x) => x.report_id !== p_report_id);
+      reports = reports.filter((x) => x.id !== p_report_id);
+      return true;
+    },
   };
+
+  function isPaid(userId) {
+    return tiers.some((t) => t.user_id === userId && t.tier === "paid");
+  }
+  function firstReportOf(userId) {
+    return reports
+      .filter((r) => r.user_id === userId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))[0];
+  }
+  function asDbTime(t) {
+    const v = String(t);
+    return v.length === 5 ? `${v}:00` : v;
+  }
 
   /** Returns a Response, or null when the path is not this fake's. */
   async function handle(request) {
@@ -124,10 +228,17 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
         newsletters.push({ id: randomUUID(), feed_id: null, sender_name: null, sender_address: "news@invented.example", subject: "", partial: false, created_at: now, ...n, user_id });
       }
       for (const x of body.summaries ?? []) summaries.push({ length: "brief", created_at: now, ...x, user_id });
+      for (const u of body.answer_usage ?? []) answerUsage.push({ ...u, user_id });
+      if (body.tier) tiers.push({ user_id, tier: body.tier });
+      for (const x of body.senders ?? []) senders.push({ id: randomUUID(), display_name: null, included: true, ...x, user_id });
+      for (const { feed_ids = [], ...r } of body.reports ?? []) {
+        reports.push({ name: "My briefing", delivery_time: "07:00:00", timezone: "UTC", created_at: now, ...r, user_id });
+        for (const feed_id of feed_ids) reportFeeds.push({ report_id: r.id, feed_id, user_id });
+      }
       return json(200, { ok: true });
     }
     if (url.pathname === "/__e2e/state" && request.method === "GET") {
-      return json(200, { feeds, settings, calls, renderLog });
+      return json(200, { feeds, settings, calls, renderLog, reports, reportFeeds });
     }
     if (!url.pathname.startsWith("/rest/v1/")) return null;
 
@@ -142,7 +253,13 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       if (!fn) return json(404, { code: "PGRST202", message: "function not found" });
       const args = await request.json().catch(() => ({}));
       calls.push({ fn: rpcMatch[1], args });
-      return json(200, fn(args));
+      try {
+        return json(200, fn(args));
+      } catch (error) {
+        // A raised SQL error, as PostgREST reports it (code is the SQLSTATE).
+        if (error && typeof error.pgCode === "string") return json(400, { code: error.pgCode, message: error.message });
+        throw error;
+      }
     }
 
     if (url.pathname === "/rest/v1/user_settings") {
@@ -170,6 +287,11 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
       }
       if (url.pathname === "/rest/v1/newsletters") return json(200, query(newsletters, url, userId));
       if (url.pathname === "/rest/v1/summaries") return json(200, query(summaries, url, userId));
+      if (url.pathname === "/rest/v1/answer_usage") return json(200, query(answerUsage, url, userId));
+      if (url.pathname === "/rest/v1/account_tiers") return json(200, query(tiers, url, userId));
+      if (url.pathname === "/rest/v1/reports") return json(200, query(reports, url, userId));
+      if (url.pathname === "/rest/v1/report_feeds") return json(200, query(reportFeeds, url, userId));
+      if (url.pathname === "/rest/v1/newsletter_sources") return json(200, query(senders, url, userId));
       return json(200, []);
     }
     return json(405, { message: "not supported by the fake" });
@@ -250,7 +372,8 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
     return json(405, { message: "not supported by the fake" });
   }
 
-  // render_log (supabase/migrations/20261124190000_render_log.sql): the user reads their own
+  // render_log (supabase/migrations/20261124190000_render_log.sql and
+  // 20261202120000_render_log_path.sql): the user reads their own
   // rows and inserts rows for themselves only; no update or delete. user_id comes from the
   // token (the column's default, auth.uid()); id and created_at cannot be sent.
   async function renderLogRoute(request, url, userId) {
@@ -271,6 +394,7 @@ export function createFakePostgrest({ serviceKey, userIdForToken }) {
         !["af_heart", "bm_daniel"].includes(r.voice) ||
         !(Number(r.speed) >= 0.5 && Number(r.speed) <= 2) ||
         !["mobile", "desktop", "unknown"].includes(r.device_class) ||
+        !(r.render_path === undefined || r.render_path === null || ["webgpu", "wasm-4", "wasm-1", "stand-in"].includes(r.render_path)) ||
         !(Number.isInteger(r.sentences) && r.sentences >= 1 && r.rendered >= 1 && r.rendered + r.cached === r.sentences) ||
         ![r.audio_seconds, r.rendered_audio_seconds, r.render_seconds].every(finite) ||
         r.rendered_audio_seconds > r.audio_seconds ||

@@ -15,7 +15,7 @@
 
 import { env } from "@huggingface/transformers";
 import { KokoroTTS } from "kokoro-js";
-import { KOKORO_CPU_DTYPE, KOKORO_MODEL_ID } from "../speech/kokoro";
+import { KOKORO_MODEL_ID, kokoroLoadOptions } from "../speech/kokoro";
 import { ORT_RUNTIME_PATH, prepareOrtRuntime, type OrtEnvLike } from "../speech/ort-runtime";
 import { cacheApiStore, createPinnedFiles, pinnedFetch, restrictToPinnedModels } from "../speech/pinned-files";
 import { KOKORO_PINNED_FILES } from "../speech/pins";
@@ -42,11 +42,9 @@ const post = (reply: WorkerReply, transfer: Transferable[] = []) => scope.postMe
 const core = createWorkerCore({
   post,
   async prepareRuntime({ device, threads }) {
-    if (device === "webgpu") {
-      // The graphics-chip path loads the full-precision onnx/model.onnx, which is not
-      // pinned (only the 8-bit model is). Refuse rather than load it unverified.
-      throw new Error("The graphics-chip model is not pinned; use a Standard option");
-    }
+    // Both devices need the verified WASM runtime: ONNX Runtime's WebGPU code runs inside
+    // the same .jsep.wasm binary. The graphics chip loads the full-precision model
+    // (onnx/model.onnx), pinned and verified like every other file.
     const runtime = await prepareOrtRuntime({
       onnx,
       origin: scope.location.origin,
@@ -55,12 +53,11 @@ const core = createWorkerCore({
       threads,
     });
     if (typeof caches !== "undefined") await caches.delete("kokoro-voices");
-    return `worker: runtime ${new URL(runtime.url).pathname} verified, threads = ${threads}, isolated = ${scope.crossOriginIsolated}`;
+    return `worker: runtime ${new URL(runtime.url).pathname} verified, device = ${device}, threads = ${threads}, isolated = ${scope.crossOriginIsolated}`;
   },
   loadModel: ({ device, onPercent }) =>
     KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
-      dtype: KOKORO_CPU_DTYPE,
-      device,
+      ...kokoroLoadOptions(device),
       progress_callback: (info) => {
         if (info.status === "progress" && info.file.endsWith(".onnx")) onPercent(info.progress);
       },

@@ -63,6 +63,10 @@ describe.skipIf(!databaseUrl)("pipeline for one user, on real Postgres", () => {
   async function newUser(opts: { length?: SummaryLength } = {}): Promise<TestUser> {
     const id = randomUUID();
     await db.admin.query("insert into auth.users (id) values ($1)", [id]);
+    // Paid: this suite is about the pipeline itself, and its user has more mail senders on
+    // than the free plan allows (run 58). The free limit on senders is tested in
+    // tests/db/mail-senders-limit.test.ts.
+    await db.admin.query("insert into public.account_tiers (user_id, tier) values ($1, 'paid')", [id]);
     if (opts.length) {
       await db.admin.query("insert into public.user_settings (user_id, summary_length) values ($1, $2)", [id, opts.length]);
     }

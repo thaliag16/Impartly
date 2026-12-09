@@ -216,6 +216,29 @@ body {
 
 /* ---- Controls ------------------------------------------------------------------------ */
 
+/* A checkbox with its label, one 44px target (the /reports newsletter choices). */
+.px-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--target);
+  font: 16px/1.4 var(--font-body);
+  cursor: pointer;
+}
+
+.px-check input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--mocha-green);
+  flex: none;
+}
+
+fieldset.px-field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
 .px-field {
   display: flex;
   flex-direction: column;
@@ -444,4 +467,113 @@ body {
   flex: 1;
   min-height: 72px;
   font-size: 24px;
+}
+
+/* ---- Loading screen (app/ui/loading-screen.tsx; laid out like the Listening mockup) -- */
+
+.px-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 20px;
+  background: var(--mocha-green);
+  color: var(--sand);
+}
+
+.px-loading-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.px-loading-middle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  text-align: center;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.px-loading-frame {
+  padding: 14px;
+  border: 3px dashed var(--sage);
+}
+
+.px-loading-inner {
+  padding: 14px;
+  border: 3px solid var(--blush);
+}
+
+.px-loading-tile {
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--blush);
+  color: var(--mocha-ink);
+  border: var(--border);
+  box-shadow: var(--shadow);
+}
+
+.px-loading-tile .px-icon {
+  width: 32px;
+  height: 40px;
+}
+
+.px-loading-title {
+  margin: 0;
+  font-family: var(--font-headline);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.px-loading-detail {
+  max-width: 300px;
+}
+
+.px-blocks {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  width: 100%;
+  max-width: 260px;
+  height: 18px;
+}
+
+.px-block {
+  border: 2px solid var(--sand);
+}
+
+.px-block-on {
+  background: var(--sand);
+}
+
+/* Indeterminate: one square hops along the track in steps (pixel motion, no easing). */
+.px-blocks-busy .px-block:first-child {
+  background: var(--sand);
+  animation: px-hop 1.6s steps(10, end) infinite;
+}
+
+@keyframes px-hop {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(1000% + 40px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-blocks-busy .px-block:first-child {
+    animation: none;
+  }
 }
