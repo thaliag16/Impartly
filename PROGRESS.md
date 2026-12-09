@@ -182,8 +182,45 @@ Searches, not tokens, dominate on the small model. Answering from the newsletter
 
 **Questions for Thalia before Phase 3 starts:** (1) Which model for answers (cost table above; I'd start with the smallest and check quality on the 20 test questions). (2) Is a spoken "Let me check" filler acceptable if the first answer audio misses 5 s? (3) Does `MAX_SEARCHES_PER_ANSWER=2` stay, or 1 to halve the worst-case cost? All three wait for her iPhone render numbers.
 
+## Plan: product analytics with PostHog (planned, awaiting Thalia's answers)
+Asked 2026-12-08: "can i use posthog to understand my user data? how does that work? incorporate this into the plan". Not a GOAL.md item: GOAL.md is Thalia's, so this is a side plan until she adds it there or says go.
+
+How it works: a small script in the web app (`posthog-js`) sends named events ("briefing played", "question asked") with a few properties to PostHog, which turns them into funnels, retention charts and dashboards. PostHog only sees the events the app sends; it does not read the Supabase database.
+
+Cost: PostHog Cloud's free plan covers 1,000,000 events and 5,000 session recordings a month, and on the free plan it stops recording at the limit instead of billing. One listener sends a few hundred events a day, so expect $0. **Paid dependency flag:** only above the free allowance; set the billing limit to $0.
+
+Privacy rules (same spirit as CLAUDE.md: newsletter text is untrusted and private):
+- Off unless configured: with no `NEXT_PUBLIC_POSTHOG_KEY`, no script loads and nothing is sent. Self-hosters send nothing to anyone by default.
+- Never sent: newsletter text, summaries, subjects, sender addresses, spoken questions or answers, email addresses. Users are identified by their Supabase user id only.
+- No session replay to start with: it would record summaries on screen. If wanted later, every text element is masked.
+- Cookieless (`cookieless_mode`, enabled in the PostHog project too), and sent through the app's own `/ingest` path (a Next.js proxy that strips cookies), so ad blockers do not drop it and no third-party cookies are set.
+- Autocapture off: only the named events below, so nothing unexpected is captured from the page.
+
+Events (names and properties only; numbers, ids from the catalog, no text):
+- Listening: `briefing_loaded` (items, report count), `briefing_played`, `briefing_finished`, `item_skipped`, `voice_or_speed_changed`.
+- Speech on the phone: `render_finished` (real-time factor, path wasm/webgpu, cached share), the same numbers `render_log` already stores.
+- Asking: `ask_opened`, `answer_spoken` (time to first audio in ms, searches used), `ask_refused` (cap reached, answers off).
+- Setup: `newsletter_switched` (catalog id, on/off), `report_created`, `free_limit_hit`, `signed_up`.
+- Server (later, optional, `posthog-node`): `pull_finished` (issues stored, summaries made, reused, cost from `summary_usage`).
+
+Runs (one each, test first, as the loop does):
+1. `lib/analytics/`: one provider module (the only place that imports PostHog), a typed event list that refuses any property not on an allow list, a no-op when unconfigured. Unit tests: nothing sent without a key; a text property is refused; the user id is the only identity.
+2. The `/ingest` proxy and cookieless init; UI test: no request leaves the page without a key; with a key, events go to `/ingest` only and carry no cookies.
+3. The listening and asking events above; UI tests read the fake analytics log.
+4. Optional: server events from the pipeline.
+New packages: `posthog-js` (and `posthog-node` for run 4), MIT, recorded in THIRD_PARTY_NOTICES.md.
+
+Thalia's steps (none needed until she says go):
+1. Create a PostHog account and project; pick the region (US or EU). Set the product analytics billing limit to $0. In project settings, turn on cookieless server hash mode.
+2. In Vercel, add `NEXT_PUBLIC_POSTHOG_KEY` (the project's public key: not a secret, it is sent to every browser) and `NEXT_PUBLIC_POSTHOG_HOST` (the region's host). Redeploy.
+
+Questions for Thalia: (1) go ahead? (2) US or EU region? (3) session replay: off (my lean) or on with all text masked? (4) a dashboard in PostHog you want first (for example: did I listen each day, how far, how many questions)?
+
+Until then, what is already measurable from Supabase without PostHog: issues and summaries per day, feed errors, `render_log` (render speed per briefing), `answer_usage` (questions per day), and, once #42 is live, `summary_usage` (real cost per summary).
+
 ## Questions for Thalia
-- **#42 is up to date with main (run 62). Merge it, then apply its migration?** `20261208120000_summary_cost.sql` adds the `summary_usage` table (RLS, read own) and replaces `pipeline_pending_summaries` (keeping run 60's sender filter). Apply it only after #42 merges: the new code calls the new functions. Its two run-27 Questions below (three cost settings; trying a cheaper model) still stand.
+- **Product analytics with PostHog: go ahead? New (2026-12-08).** The plan is above ("Plan: product analytics with PostHog"). Four answers needed before any code: (1) go ahead; (2) US or EU region; (3) session replay off (my lean) or on with all text masked; (4) the first dashboard you want. Nothing is built or sent until you say go and add the key in Vercel.
+- **Summary cost migration applied (2026-12-08, at your "Merge when green, then apply").** #42 merged (`eecb8f0`) after every check passed; its real eval on the refreshed branch: **100% (20/20), injection 5/5, 0 thinking, $0.0025 for 20 summaries (about $0.000125 each)**. Applied `20261208120000_summary_cost.sql` right after, so the deployed code and the database match before the next pull (the file from `main`, byte-checked: 9984 bytes, same SHA-256). Supabase's "destructive operations" warning was the `drop function` that replaces `pipeline_pending_summaries` (4 → 5 arguments); no data was deleted. Checked: `summary_usage` has RLS and its read-own policy; `pipeline_pending_summaries` (5 arguments), `pipeline_reuse_summaries` and `pipeline_record_usage` are callable by the server role only; run 60's sender filter is kept. From the next pull, each summary's real cost is recorded.
 - **Switched-off senders migration applied (2026-12-07, at your "Merge, then apply").** Applied `20261207180000_switched_off_senders.sql` in the Supabase SQL editor after #83 merged (the file from `main`, byte-checked: 2082 bytes, same SHA-256 as the local file); it ran with no warning. Checked: `pipeline_pending_summaries` now filters by the sender's switch, is still security definer and callable by the server role only. You have no switched-off mail senders, so nothing changes for you today.
 - **The loop has hit a stop condition: 10 runs without checking off a GOAL.md item (run 59). New.** Runs 49–59 fixed and built things (tiers and reports, the security fix) but no Phase 3 box can be ticked by an agent: what is left needs you, namely the real answer latency run (add `ANTHROPIC_API_KEY`, see below) and the iPhone checks. I will keep to fixes you ask for until one of those moves. Say "continue the loop" again if you want more quality or cleanup runs anyway.
 - **Mail senders limit migration applied (2026-12-07, at your "Apply it").** Applied `20261207170000_mail_senders_limit.sql` in the Supabase SQL editor (the file from the PR branch, byte-checked: 6699 bytes, same SHA-256 as the local file). Supabase's "destructive operations" warning came from the `delete` inside the redefined `reports_set_feeds`; nothing was deleted. Checked: the `newsletter_sources_limit` trigger is in place; the picker's limit check and `reports_set_feeds` count mail senders; `reports_set_feeds` is callable by the server role only and `sources_on` by no API role. Your account is paid (2 sources on), so nothing changes for you.
