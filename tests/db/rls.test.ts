@@ -124,6 +124,14 @@ const TABLES: TableSpec[] = [
     update: ["render_seconds", 1],
   },
   {
+    name: "summary_usage",
+    access: "own-read",
+    key: "id",
+    readCols:
+      "id, user_id, newsletter_id, delivery_at, length, model, requests, prompt_units, completion_units, reasoning_units, thinking, cost_usd, created_at",
+    update: ["cost_usd", 0],
+  },
+  {
     // One row per user per UTC day (the key here addresses the one seeded row per user).
     name: "answer_usage",
     access: "own-read",
@@ -156,6 +164,9 @@ const TABLES: TableSpec[] = [
     update: ["feed_id", "00000000-0000-4000-8000-000000000000"],
   },
 ];
+
+const SUMMARY_USAGE_INSERT =
+  "insert into public.summary_usage (user_id, newsletter_id, delivery_at, length, model, requests, prompt_units, completion_units, reasoning_units, thinking, cost_usd) values ($1, $2, now(), 'brief', 'invented-model', 1, 400, 60, 0, false, 0.0001)";
 
 const RENDER_LOG_INSERT =
   "insert into public.render_log (user_id, delivery_at, voice, speed, chars, sentences, rendered, cached, audio_seconds, rendered_audio_seconds, render_seconds, device_class, render_path) values ($1, now(), 'af_heart', 1, 120, 3, 3, 0, 9.5, 9.5, 2.25, 'mobile', 'webgpu')";
@@ -213,6 +224,7 @@ describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
         )
       ).rows[0].id;
       ids[label].render_log = (await q(`${RENDER_LOG_INSERT} returning id`, [id])).rows[0].id;
+      ids[label].summary_usage = (await q(`${SUMMARY_USAGE_INSERT} returning id`, [id, ids[label].newsletters])).rows[0].id;
       ids[label].answer_usage = (
         await q("insert into public.answer_usage (user_id, day, answers) values ($1, current_date, 1) returning user_id", [id])
       ).rows[0].user_id;
@@ -250,6 +262,7 @@ describe.skipIf(!databaseUrl)("supabase migrations: row-level security", () => {
         [owner, owner === A ? ids.A.newsletters : ids.B.newsletters],
       ],
       render_log: (owner) => [RENDER_LOG_INSERT, [owner]],
+      summary_usage: (owner) => [SUMMARY_USAGE_INSERT, [owner, owner === A ? ids.A.newsletters : ids.B.newsletters]],
       answer_usage: (owner) => [
         "insert into public.answer_usage (user_id, day, answers) values ($1, date '2020-01-01' + $2::int, 1)",
         [owner, Math.floor(Math.random() * 3000)],

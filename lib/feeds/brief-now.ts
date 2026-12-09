@@ -38,5 +38,5 @@ export const fakeBriefNowRun: BriefNowRun = async (userId) => ({
   sources: [],
   connections: [],
   feeds: [],
-  summaries: { created: 0, failed: 0, deferred: 0 },
+  summaries: { created: 0, reused: 0, failed: 0, deferred: 0 },
 });

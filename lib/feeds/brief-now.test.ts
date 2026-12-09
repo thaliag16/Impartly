@@ -9,7 +9,7 @@ const result = (over: Partial<PipelineResult> = {}): PipelineResult => ({
   sources: [],
   connections: [],
   feeds: [],
-  summaries: { created: 0, failed: 0, deferred: 0 },
+  summaries: { created: 0, reused: 0, failed: 0, deferred: 0 },
   ...over,
 });
 const feed = (outcome: "pulled" | "done", stored: number) => ({ outcome, stored }) as PipelineResult["feeds"][number];
@@ -20,7 +20,7 @@ describe("briefNow", () => {
     const out = await briefNow("u", async (userId, opts) => {
       expect(userId).toBe("u");
       options = opts;
-      return result({ feeds: [feed("done", 0), feed("pulled", 2)], summaries: { created: 2, failed: 0, deferred: 0 }, schedule: { notStarted: 0, summariesNotStarted: 0, retryAt: null } });
+      return result({ feeds: [feed("done", 0), feed("pulled", 2)], summaries: { created: 2, reused: 0, failed: 0, deferred: 0 }, schedule: { notStarted: 0, summariesNotStarted: 0, retryAt: null } });
     });
     expect(options).toEqual({ onlyNewFeeds: true, budgetMs: BRIEF_NOW_BUDGET_MS });
     expect(out).toEqual({ ok: true, newIssues: 2, summaries: 2, more: false });
@@ -28,10 +28,10 @@ describe("briefNow", () => {
 
   it("says when some were left for the scheduled pull (out of time or over the caps)", async () => {
     const late = await briefNow("u", async () =>
-      result({ feeds: [feed("pulled", 3)], summaries: { created: 1, failed: 0, deferred: 0 }, schedule: { notStarted: 1, summariesNotStarted: 1, retryAt: null } }),
+      result({ feeds: [feed("pulled", 3)], summaries: { created: 1, reused: 0, failed: 0, deferred: 0 }, schedule: { notStarted: 1, summariesNotStarted: 1, retryAt: null } }),
     );
     expect(late).toEqual({ ok: true, newIssues: 3, summaries: 1, more: true });
-    const capped = await briefNow("u", async () => result({ summaries: { created: 30, failed: 0, deferred: 1 } }));
+    const capped = await briefNow("u", async () => result({ summaries: { created: 30, reused: 0, failed: 0, deferred: 1 } }));
     expect(capped).toMatchObject({ more: true });
   });
 
