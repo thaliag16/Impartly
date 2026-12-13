@@ -1,5 +1,5 @@
 ## Status
-Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-08 (run 62) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-12 (run 63) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -182,10 +182,10 @@ Searches, not tokens, dominate on the small model. Answering from the newsletter
 
 **Questions for Thalia before Phase 3 starts:** (1) Which model for answers (cost table above; I'd start with the smallest and check quality on the 20 test questions). (2) Is a spoken "Let me check" filler acceptable if the first answer audio misses 5 s? (3) Does `MAX_SEARCHES_PER_ANSWER=2` stay, or 1 to halve the worst-case cost? All three wait for her iPhone render numbers.
 
-## Plan: product analytics with PostHog (planned, awaiting Thalia's answers)
+## Plan: product analytics with PostHog (approved 2026-12-08: "Yes, US, no replay"; in progress)
 Asked 2026-12-08: "can i use posthog to understand my user data? how does that work? incorporate this into the plan". Not a GOAL.md item: GOAL.md is Thalia's, so this is a side plan until she adds it there or says go.
 
-How it works: a small script in the web app (`posthog-js`) sends named events ("briefing played", "question asked") with a few properties to PostHog, which turns them into funnels, retention charts and dashboards. PostHog only sees the events the app sends; it does not read the Supabase database.
+How it works (changed in run 63, see its log): the web app posts named events to Impartly's own server, which checks each against the allow list and sends it to PostHog's capture API with the signed-in user's id. No PostHog script, package or cookie in the browser; PostHog sees the server's address, not the listener's. PostHog turns the events into funnels, retention charts and dashboards. It only sees the events the server sends; it does not read the Supabase database.
 
 Cost: PostHog Cloud's free plan covers 1,000,000 events and 5,000 session recordings a month, and on the free plan it stops recording at the limit instead of billing. One listener sends a few hundred events a day, so expect $0. **Paid dependency flag:** only above the free allowance; set the billing limit to $0.
 
@@ -193,7 +193,7 @@ Privacy rules (same spirit as CLAUDE.md: newsletter text is untrusted and privat
 - Off unless configured: with no `NEXT_PUBLIC_POSTHOG_KEY`, no script loads and nothing is sent. Self-hosters send nothing to anyone by default.
 - Never sent: newsletter text, summaries, subjects, sender addresses, spoken questions or answers, email addresses. Users are identified by their Supabase user id only.
 - No session replay to start with: it would record summaries on screen. If wanted later, every text element is masked.
-- Cookieless (`cookieless_mode`, enabled in the PostHog project too), and sent through the app's own `/ingest` path (a Next.js proxy that strips cookies), so ad blockers do not drop it and no third-party cookies are set.
+- No cookies and no third-party script: events go browser → Impartly's server → PostHog, so ad blockers and cookie banners do not come into it.
 - Autocapture off: only the named events below, so nothing unexpected is captured from the page.
 
 Events (names and properties only; numbers, ids from the catalog, no text):
@@ -204,22 +204,22 @@ Events (names and properties only; numbers, ids from the catalog, no text):
 - Server (later, optional, `posthog-node`): `pull_finished` (issues stored, summaries made, reused, cost from `summary_usage`).
 
 Runs (one each, test first, as the loop does):
-1. `lib/analytics/`: one provider module (the only place that imports PostHog), a typed event list that refuses any property not on an allow list, a no-op when unconfigured. Unit tests: nothing sent without a key; a text property is refused; the user id is the only identity.
-2. The `/ingest` proxy and cookieless init; UI test: no request leaves the page without a key; with a key, events go to `/ingest` only and carry no cookies.
-3. The listening and asking events above; UI tests read the fake analytics log.
-4. Optional: server events from the pipeline.
-New packages: `posthog-js` (and `posthog-node` for run 4), MIT, recorded in THIRD_PARTY_NOTICES.md.
+1. Done in run 63: `lib/analytics/events.ts` (the allow list: counts, numbers, booleans, catalog slugs and fixed choices; no kind for free text; anything else refused whole) and `lib/analytics/posthog.ts` (the one module that talks to PostHog; off without `POSTHOG_KEY`; https hosts only; never throws).
+2. Next: `POST /api/events` (signed-in only; the user id comes from the session, never the body; a per-user rate cap) and a small client `track()` that posts to it and never blocks the page. UI test: with analytics off, no request reaches PostHog; with a fake PostHog, events arrive with the user id and nothing else.
+3. The listening and asking events at their call sites; UI tests read the fake analytics log.
+4. Optional: server events from the pipeline (`pull_finished`, real cost from `summary_usage`).
+New packages: none (the capture API is one JSON POST; `posthog-js` would add ten dependencies for autocapture and replay we keep off).
 
-Thalia's steps (none needed until she says go):
-1. Create a PostHog account and project; pick the region (US or EU). Set the product analytics billing limit to $0. In project settings, turn on cookieless server hash mode.
-2. In Vercel, add `NEXT_PUBLIC_POSTHOG_KEY` (the project's public key: not a secret, it is sent to every browser) and `NEXT_PUBLIC_POSTHOG_HOST` (the region's host). Redeploy.
+Thalia's steps (any time; nothing is sent until step 2):
+1. Create a PostHog account and project in the **US** region. In billing, set the product analytics limit to $0. Session replay stays off (Impartly sends no replay data either way).
+2. In Vercel, add `POSTHOG_KEY` (the project's API key, starts `phc_`; it is a public write key, but it stays on the server here) and redeploy. `POSTHOG_HOST` is optional (US is the default).
 
-Questions for Thalia: (1) go ahead? (2) US or EU region? (3) session replay: off (my lean) or on with all text masked? (4) a dashboard in PostHog you want first (for example: did I listen each day, how far, how many questions)?
+Answered 2026-12-08: go ahead, US region, no session replay. First dashboard not named; I will start with: listened each day, how far, questions asked, answer start time.
 
 Until then, what is already measurable from Supabase without PostHog: issues and summaries per day, feed errors, `render_log` (render speed per briefing), `answer_usage` (questions per day), and, once #42 is live, `summary_usage` (real cost per summary).
 
 ## Questions for Thalia
-- **Product analytics with PostHog: go ahead? New (2026-12-08).** The plan is above ("Plan: product analytics with PostHog"). Four answers needed before any code: (1) go ahead; (2) US or EU region; (3) session replay off (my lean) or on with all text masked; (4) the first dashboard you want. Nothing is built or sent until you say go and add the key in Vercel.
+- **PostHog: your two setup steps, whenever you like (run 63).** Answered 2026-12-08 ("Yes, US, no replay"). (1) Create a PostHog project in the US region and set the analytics billing limit to $0. (2) Add `POSTHOG_KEY` in Vercel and redeploy. Until then nothing is sent. Changed from the plan: no PostHog script in the browser; the server sends the events (see run 63). First dashboard: I will start with daily listening, how far, questions and answer start time unless you want another.
 - **Summary cost migration applied (2026-12-08, at your "Merge when green, then apply").** #42 merged (`eecb8f0`) after every check passed; its real eval on the refreshed branch: **100% (20/20), injection 5/5, 0 thinking, $0.0025 for 20 summaries (about $0.000125 each)**. Applied `20261208120000_summary_cost.sql` right after, so the deployed code and the database match before the next pull (the file from `main`, byte-checked: 9984 bytes, same SHA-256). Supabase's "destructive operations" warning was the `drop function` that replaces `pipeline_pending_summaries` (4 → 5 arguments); no data was deleted. Checked: `summary_usage` has RLS and its read-own policy; `pipeline_pending_summaries` (5 arguments), `pipeline_reuse_summaries` and `pipeline_record_usage` are callable by the server role only; run 60's sender filter is kept. From the next pull, each summary's real cost is recorded.
 - **Switched-off senders migration applied (2026-12-07, at your "Merge, then apply").** Applied `20261207180000_switched_off_senders.sql` in the Supabase SQL editor after #83 merged (the file from `main`, byte-checked: 2082 bytes, same SHA-256 as the local file); it ran with no warning. Checked: `pipeline_pending_summaries` now filters by the sender's switch, is still security definer and callable by the server role only. You have no switched-off mail senders, so nothing changes for you today.
 - **The loop has hit a stop condition: 10 runs without checking off a GOAL.md item (run 59). New.** Runs 49–59 fixed and built things (tiers and reports, the security fix) but no Phase 3 box can be ticked by an agent: what is left needs you, namely the real answer latency run (add `ANTHROPIC_API_KEY`, see below) and the iPhone checks. I will keep to fixes you ask for until one of those moves. Say "continue the loop" again if you want more quality or cleanup runs anyway.
@@ -289,6 +289,14 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-12 run 63
+- Picked: run 1 of the PostHog plan (Thalia, 2026-12-08: "Yes, US, no replay"). Branch `agent/phase3-analytics`, stacked on #85 (which holds the plan).
+- Design change from the plan, mine, for the rules: instead of `posthog-js` in the browser behind an `/ingest` proxy, the server sends events to PostHog's capture API (one JSON POST to `<host>/i/v0/e/` with the project key, event, `distinct_id` and properties; https://posthog.com/docs/api/capture). Gains: no new package (`posthog-js` 1.458.9 brings ten dependencies, among them preact and core-js, for autocapture and replay we keep off), no third-party script or cookie in the browser, the allow list is enforced on the server, and PostHog sees the server's address instead of the listener's.
+- Test first (failed before: no module): `lib/analytics/analytics.test.ts`, 17 tests. Allowed events and properties pass; refused whole: an unknown event, a property not on the list (for example `subject`), text where a number goes, a choice not on the list, a negative count, a non-finite number, a free-text catalog id; no property kind can carry free text. Config: off without `POSTHOG_KEY` (or blank), US host by default, another https host allowed, plain http or a bad URL turns it off. Capture: nothing sent when off; one POST to `/i/v0/e/` with the user id as the only identity; an off-list event or a non-uuid user id sends nothing; a network failure or a refused send is `false`, never a throw.
+- Built: `lib/analytics/events.ts` (the allow list), `lib/analytics/posthog.ts` (the only PostHog code); `.env.example` gains `POSTHOG_KEY` and `POSTHOG_HOST`, both empty. Nothing calls it yet (run 2 adds the route), so nothing is sent.
+- Local note: the test database's folder had been cleared under it (every DB test failed with "base/5 is not a valid data directory"); restarted it in a fresh folder, nothing in the repo changed.
+- Checks (local): typecheck, lint, secret scan (0), build pass; unit, script and DB tests 1510/1510. No page changed, so no UI test rerun.
+- New packages: none. Paid dependency: PostHog, free plan (1M events a month; billing limit $0 per the plan). Secret: none (the key goes in Vercel; empty in `.env.example`). Table: none.
 ### 2026-12-08 run 62
 - Picked: bring #42 (run 27, summary cost) up to date with `main`, on Thalia's "Yes, refresh #42" after a health check. The check (read-only, Supabase): the pull ran every day (288 cron ticks a day, none failed); 42 issues stored 2026-12-05 to 12-08, every one summarized; both feeds fetched with no errors; no render or answer has been logged yet.
 - Did: merged `main` into `agent/cost-summaries` (35 runs behind), keeping both sides: render-log imports; the pipeline keeps main's older-issue window (run 44) and #42's copy-before-summarize; the RLS test lists `summary_usage` with main's later tables. PROGRESS keeps main's history and re-adds run 27's eval row, its two Questions and its log entry.
