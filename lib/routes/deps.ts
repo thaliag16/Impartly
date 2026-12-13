@@ -10,6 +10,8 @@ import type { MailProvider } from "../mail/types";
 import { adminRpc, createAdminClient } from "../supabase/admin";
 import { createRequestClient, getRequestUser } from "../supabase/request-client";
 import type { AnswerRouteDeps } from "./answer";
+import { createEventLimiter, type EventsRouteDeps } from "./events";
+import { analyticsConfig, captureEvent } from "../analytics/posthog";
 import type { GmailRouteDeps } from "./gmail";
 import { answerQuestion, createAnswerClient } from "../answer/claude";
 import { fakeAnswerEnabled, fakeAnswerer } from "../answer/fake-answerer";
@@ -86,5 +88,17 @@ export function answerRouteDeps(env: Record<string, string | undefined> = proces
       if (!r || typeof r.allowed !== "boolean") throw new Error("answer_take returned no result");
       return { allowed: r.allowed, used: Number(r.used) || 0 };
     },
+  };
+}
+
+// Run 64: 120 events a minute per user per server instance; far above real listening.
+const eventLimiter = createEventLimiter({ max: 120, windowMs: 60_000 });
+
+export function eventsRouteDeps(env: Record<string, string | undefined> = process.env): EventsRouteDeps {
+  return {
+    getUser: async (request) => getRequestUser(createRequestClient(request)),
+    config: () => analyticsConfig(env),
+    capture: (config, userId, input) => captureEvent(config, userId, input),
+    allow: eventLimiter,
   };
 }

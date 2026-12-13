@@ -1,5 +1,5 @@
 ## Status
-Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-12 (run 63) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
+Phase: 3 (Phase 2 paused) | Checks: 7/7 passing (build, typecheck, lint, test, test:e2e, scan:secrets, summary eval) + speech model tests in CI | Summary eval: **100% (20/20), injection 5/5** (Checks run 45435911230, PR #34, see run 22) | Last run: 2026-12-12 (run 64) | Render speed (CI, wasm-4): RTF 1.770 raw, 9.628 calibrated (baseline 10.433) | Phase 2 started 2026-11-24 on Thalia's instruction
 
 Phase 2 (Listen) started 2026-11-24 on Thalia's instruction (relayed by the session lead): "Start!". CLAUDE.md "Current phase" now reads Phase 2. **Phase 0's and Phase 1's Thalia items are paused, not passed** (lists below, under "Paused, awaiting Thalia").
 
@@ -205,7 +205,7 @@ Events (names and properties only; numbers, ids from the catalog, no text):
 
 Runs (one each, test first, as the loop does):
 1. Done in run 63: `lib/analytics/events.ts` (the allow list: counts, numbers, booleans, catalog slugs and fixed choices; no kind for free text; anything else refused whole) and `lib/analytics/posthog.ts` (the one module that talks to PostHog; off without `POSTHOG_KEY`; https hosts only; never throws).
-2. Next: `POST /api/events` (signed-in only; the user id comes from the session, never the body; a per-user rate cap) and a small client `track()` that posts to it and never blocks the page. UI test: with analytics off, no request reaches PostHog; with a fake PostHog, events arrive with the user id and nothing else.
+2. Done in run 64: `POST /api/events` (`lib/routes/events.ts`; same-origin and signed-in only; the user id comes from the session, never the body; only `event` and `properties` are read; a per-user cap of 120 a minute per server instance; PostHog failures still answer 204) and `track()` (`lib/analytics/track.ts`; typed from the allow list, drops anything else before sending, keepalive, never throws). The UI test moves to run 3, where the first page calls it.
 3. The listening and asking events at their call sites; UI tests read the fake analytics log.
 4. Optional: server events from the pipeline (`pull_finished`, real cost from `summary_usage`).
 New packages: none (the capture API is one JSON POST; `posthog-js` would add ten dependencies for autocapture and replay we keep off).
@@ -289,6 +289,13 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-12 run 64
+- Picked: run 2 of the PostHog plan, after merging #85 (`66bbc73`) and #86 (`5c6437a`) on Thalia's "Merge, then continue". Branch `agent/phase3-analytics-route`.
+- Test first (both failed before: no module): `lib/routes/events.test.ts` (8 tests: an allowed event is sent for the session user; a user id in the body is ignored; cross-site 403 and anonymous 401 send nothing; an off-list event, an off-list property or bad JSON is 400 and sends nothing; analytics off answers 204 and sends nothing; past the cap 429 and nothing sent; PostHog refusing or throwing still answers 204; the limiter allows `max` per window per user, then resets) and `lib/analytics/track.test.ts` (3 tests: posts to `/api/events` with keepalive; an off-list event or property makes no request; a failed request does not throw).
+- Built: `lib/routes/events.ts` (handler and in-memory limiter), `lib/analytics/track.ts`, `app/api/events/route.ts`, `eventsRouteDeps` in `lib/routes/deps.ts`. No page calls `track()` yet, so nothing is sent.
+- The cap lives in each server instance's memory, so on Vercel the real ceiling is a few times 120 a minute: enough to stop a runaway loop. PostHog's billing limit ($0) is the hard stop. No table, so no migration.
+- Checks (local): typecheck, lint, secret scan (0), build (lists `/api/events`) pass; unit, script and DB tests 1521/1521. No page changed, so no UI test rerun.
+- New packages: none. Secret: none. Paid dependency: none new.
 ### 2026-12-12 run 63
 - Picked: run 1 of the PostHog plan (Thalia, 2026-12-08: "Yes, US, no replay"). Branch `agent/phase3-analytics`, stacked on #85 (which holds the plan).
 - Design change from the plan, mine, for the rules: instead of `posthog-js` in the browser behind an `/ingest` proxy, the server sends events to PostHog's capture API (one JSON POST to `<host>/i/v0/e/` with the project key, event, `distinct_id` and properties; https://posthog.com/docs/api/capture). Gains: no new package (`posthog-js` 1.458.9 brings ten dependencies, among them preact and core-js, for autocapture and replay we keep off), no third-party script or cookie in the browser, the allow list is enforced on the server, and PostHog sees the server's address instead of the listener's.
