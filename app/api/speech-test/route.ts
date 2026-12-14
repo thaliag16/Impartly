@@ -56,7 +56,7 @@ function loadModel() {
 }
 
 export async function GET(request: Request) {
-  if (process.env.VERCEL_ENV === "production") {
+  if (process.env.VERCEL_ENV === "production" || process.env.ENABLE_SPEECH_TEST !== "1") {
     return Response.json({ error: "Not available on the public site." }, { status: 404 });
   }
 
