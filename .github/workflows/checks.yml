@@ -199,7 +199,6 @@ jobs:
     timeout-minutes: 20
     env:
       CI: "true"
-      SUMMARY_API_KEY: ${{ secrets.SUMMARY_API_KEY }}
       SUMMARY_BASE_URL: ${{ vars.SUMMARY_BASE_URL }}
       SUMMARY_MODEL: ${{ inputs.summary_model || vars.SUMMARY_MODEL }}
       SUMMARY_REASONING: ${{ vars.SUMMARY_REASONING }}
@@ -233,4 +232,6 @@ jobs:
 
       - name: Summary eval
         if: steps.gate.outputs.run == 'true'
+        env:
+          SUMMARY_API_KEY: ${{ secrets.SUMMARY_API_KEY }}
         run: npm run eval:summaries
