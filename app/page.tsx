@@ -63,7 +63,7 @@ export default async function Home() {
             <span className="px-grow">
               <strong>2. Get your briefing</strong>
               <span className="px-label px-muted">
-                Ready every day at your delivery time, or right away with Get my briefing now.
+                Ready every day at your delivery time, or right away when you press Continue.
               </span>
             </span>
           </li>

@@ -3,13 +3,13 @@
 // The picker's interactive part. Server actions arrive as props from page.tsx (this file
 // imports no server module). Every control is a real <button>, <input> or <label>;
 // results and errors are announced through a polite live region. Watermelon is used for
-// exactly one control at a time: "Add" while a new feed is previewed; "Get my briefing now"
-// when newsletters are on and the search box is empty; otherwise "Find".
+// exactly one control at a time: "Add" while a new feed is previewed; "Continue to Listen"
+// when newsletters are on and the search box is empty; otherwise "Find". Continue opens
+// /listen at once; Listen gets the briefing ready itself (polish iteration 1).
 
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { matchPicks } from "../../lib/feeds/search";
-import type { BriefNowOutcome } from "../../lib/feeds/brief-now";
 import {
   ERROR_MESSAGES,
   type AddOutcome,
@@ -27,7 +27,6 @@ export interface PickerActions {
   add(query: string): Promise<AddOutcome>;
   setIncluded(feedId: string, included: boolean): Promise<ChangeOutcome>;
   remove(feedId: string): Promise<ChangeOutcome>;
-  briefNow(): Promise<BriefNowOutcome>;
 }
 
 type Message = { kind: "error" | "done"; text: string };
@@ -123,21 +122,9 @@ export function Picker({
       inputRef.current?.focus();
     });
 
-  // One button does both: fetch and summarize what was just picked, then /listen makes the audio.
-  const getBriefing = () =>
-    run("brief", async () => {
-      setPreview(null);
-      setConfirmRemove(null);
-      setMessage({ kind: "done", text: "Getting your newsletters and summarizing them. This can take up to a minute." });
-      const out = await actions.briefNow();
-      if ("error" in out) {
-        return out.error === "signed_out"
-          ? fail("signed_out")
-          : fail("failed", "Could not get your newsletters right now. Please try again; your briefing still comes at your delivery time.");
-      }
-      setMessage({ kind: "done", text: "Opening your briefing." });
-      router.push("/listen");
-    });
+  // Continue opens Listen straight away; Listen fetches and summarizes what was just picked
+  // (lib/feeds/brief-now.ts) and makes the audio, with its own progress. Nobody waits here.
+  const continueToListen = () => router.push("/listen?prepare=1");
 
   const toggle = (f: FeedRow) =>
     run(`toggle:${f.id}`, async () => {
@@ -249,10 +236,10 @@ export function Picker({
             type="button"
             className={briefIsMain ? "px-btn px-btn-primary" : "px-btn"}
             disabled={!!busy}
-            onClick={getBriefing}
+            onClick={continueToListen}
             data-testid="brief-now-button"
           >
-            {busy === "brief" ? "Getting your newsletters…" : "Get my briefing now"}
+            Continue to Listen
           </button>
         </section>
       ) : null}

@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 1 (screen flow)
+- Picked: Newsletters → Continue → Listen (Thalia's ask). Test first: `e2e/journey.e2e.ts` (2 of 7 failed before).
+- Did: Continue opens `/listen?prepare=1` at once; Listen gets the briefing itself, with its own empty screen instead of a player; `/mail` gets a way home. Continue → Listen went from 4.3 s to 50 ms (median of 5).
+- Checks: unit and DB 1510/1510; UI 72/73 (the known macOS-only keyboard test). Details in `QUALITY_LOG.md`.
+
 ### 2026-12-21 polish iteration 0 (audit)
 - Picked: Thalia's polish mission ("make Impartly publish-ready"), as a web app (her choice, 2026-12-21). Branches `polish/<topic>`; the full scorecard is in `QUALITY_LOG.md`, and her open calls are in `DECISIONS_NEEDED.md`. Paid model calls are off for this loop (her choice).
 - Did: audit only, no code changed. Checks: build, typecheck, lint, secret scan pass; unit and DB 1510/1510; UI 65/66 (the known macOS-only keyboard test).

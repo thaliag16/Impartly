@@ -25,8 +25,6 @@
 // data attribute on <main> ("ok", "over" or "error"; "none" when nothing was rendered),
 // and a failed log never stops playback.
 
-import type { BriefNowOutcome } from "../../lib/feeds/brief-now";
-import { EmptyOfferCard, type EmptyOffer } from "./empty-offer";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFakeRenderer } from "../../lib/briefing/fake-renderer";
@@ -53,6 +51,7 @@ import { encodeWav } from "../../lib/speech/wav";
 import { micAudio, recordQuestion, type RecordReason } from "../../lib/speech/question-recorder";
 import { createWorkerTranscriber, type WorkerTranscriber } from "../../lib/speech/worker-transcriber";
 import type { LoadingStage } from "../../lib/ui/loading";
+import { BackIcon } from "../ui/icons";
 import { LoadingScreen } from "../ui/loading-screen";
 import { answersOffNote, DAILY_LIMIT_NOTE, type AnswersAvailability } from "../../lib/answer/availability";
 import type { BriefingVoice } from "../../lib/speech/pins";
@@ -82,7 +81,6 @@ const Icon = ({ w, h, cells }: { w: number; h: number; cells: [number, number, n
     ))}
   </svg>
 );
-const BackIcon = () => <Icon w={8} h={8} cells={[[3, 0, 2, 2], [1, 2, 2, 2], [0, 3, 8, 2], [1, 4, 2, 2], [3, 6, 2, 2]]} />;
 const PlayIcon = () => <Icon w={7} h={8} cells={[[0, 0, 2, 8], [2, 1, 2, 6], [4, 2, 2, 4], [6, 3, 1, 2]]} />;
 const PauseIcon = () => <Icon w={6} h={7} cells={[[0, 0, 2, 7], [4, 0, 2, 7]]} />;
 const PrevIcon = () => <Icon w={8} h={7} cells={[[0, 0, 1, 7], [5, 0, 1, 7], [4, 1, 1, 5], [3, 2, 1, 3], [2, 3, 1, 1], [7, 0, 1, 7], [6, 1, 1, 5]]} />;
@@ -161,8 +159,6 @@ export function PlayerView({
   deliveryAt,
   fakeRenderer,
   logRender,
-  emptyOffer = null,
-  briefNow,
   answers = "on",
   answersLeft,
   reports = [],
@@ -174,9 +170,6 @@ export function PlayerView({
   deliveryAt: string;
   fakeRenderer: boolean;
   logRender: (input: unknown) => Promise<RenderLogOutcome>;
-  /** Nothing new: offer "Get my briefing now" (or the picker); it takes the main action from Ask. */
-  emptyOffer?: EmptyOffer | null;
-  briefNow?: () => Promise<BriefNowOutcome>;
   /** Whether this server can answer (run 51); when not, Ask says why without opening the mic. */
   answers?: AnswersAvailability;
   /** Answers left today when the page loaded (run 52); undefined means unknown (no limit shown). */
@@ -696,7 +689,7 @@ export function PlayerView({
           {playing ? <PauseIcon /> : <PlayIcon />}
           <span className="px-visually-hidden">{playing ? "Pause" : "Play"}</span>
         </button>
-        <button type="button" className={emptyOffer ? "px-btn px-ask" : "px-btn px-btn-primary px-ask"} onClick={() => void ask()} disabled={controlsOff}>
+        <button type="button" className="px-btn px-btn-primary px-ask" onClick={() => void ask()} disabled={controlsOff}>
           <MicIcon />
           Ask
         </button>
@@ -711,7 +704,6 @@ export function PlayerView({
               ? "Listening. Ask your question; I stop when you do."
               : (note ?? (playing ? "Playing" : state?.status === "ended" ? "Finished" : "Paused"))}
       </p>
-      {emptyOffer && briefNow ? <EmptyOfferCard offer={emptyOffer} briefNow={briefNow} /> : null}
       {phase.kind === "error" ? (
         <p className="px-alert" role="alert">
           {phase.message}
