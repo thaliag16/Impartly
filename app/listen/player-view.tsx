@@ -51,6 +51,7 @@ import { encodeWav } from "../../lib/speech/wav";
 import { micAudio, recordQuestion, type RecordReason } from "../../lib/speech/question-recorder";
 import { createWorkerTranscriber, type WorkerTranscriber } from "../../lib/speech/worker-transcriber";
 import type { LoadingStage } from "../../lib/ui/loading";
+import { createTimeLeft } from "../../lib/ui/time-left";
 import { BackIcon } from "../ui/icons";
 import { LoadingScreen } from "../ui/loading-screen";
 import { micFailureNote, useMicPermission } from "./mic-permission";
@@ -258,6 +259,8 @@ export function PlayerView({
         render = lazy.render;
       }
       const store = typeof caches !== "undefined" ? cacheApiClipStore(caches, CLIP_CACHE) : memoryClipStore();
+      // Roughly how long the render has left, once it can say honestly (polish iteration 6).
+      const timeLeft = createTimeLeft(script.sentences.map((s) => s.text.length));
       const subtle = crypto.subtle;
       const { report, clips, keys } = await prepareClips(script, {
         voice,
@@ -266,9 +269,10 @@ export function PlayerView({
         render,
         subtle,
         signal: abort.signal,
-        onProgress: (done, total) => {
+        onProgress: (done, total, finished) => {
+          timeLeft.record(finished.index, finished.rendered, performance.now());
           setPhase({ kind: "preparing", done, total });
-          setLoading({ kind: "audio", done, total });
+          setLoading({ kind: "audio", done, total, secondsLeft: timeLeft.secondsLeft() });
         },
       });
       disposeRenderer();

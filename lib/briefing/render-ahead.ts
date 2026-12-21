@@ -81,7 +81,9 @@ type RenderOptions = {
   render: RenderSentence;
   subtle: SubtleCrypto;
   signal?: AbortSignal;
-  onProgress?: (done: number, total: number) => void;
+  /** After each sentence: how many are done, and which one just finished, rendered now or
+   * read from the store (the loading screen's time-left estimate, lib/ui/time-left.ts). */
+  onProgress?: (done: number, total: number, finished: { index: number; rendered: boolean }) => void;
 };
 
 /** Renders what is missing and returns the report with every clip, so nothing is hashed
@@ -129,7 +131,7 @@ export async function prepareClips(script: BriefingScript, options: RenderOption
     report.audioSeconds += length;
     report.renderedAudioSeconds += length;
     clips[entry.index] = clip;
-    onProgress?.(++done, total);
+    onProgress?.(++done, total, { index: entry.index, rendered: true });
   }
 
   try {
@@ -144,7 +146,7 @@ export async function prepareClips(script: BriefingScript, options: RenderOption
         report.cached++;
         report.audioSeconds += kept.samples.length / kept.sampleRate;
         clips[index] = kept;
-        onProgress?.(++done, total);
+        onProgress?.(++done, total, { index, rendered: false });
         continue;
       }
       if (inFlight.length >= RENDER_LOOKAHEAD) await finish(inFlight.shift()!);
