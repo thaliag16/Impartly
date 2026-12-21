@@ -1,6 +1,7 @@
 // Mail connection: connect Gmail (read-only), see the connected mailbox and its status,
 // disconnect. Read as the signed-in user under RLS; the token column is not readable.
 
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createComponentClient, getComponentUser } from "../../lib/supabase/server";
 
@@ -50,8 +51,14 @@ export default async function MailPage({
   const connections = (data ?? []) as ConnectionRow[];
 
   return (
-    <main style={{ maxWidth: 560, margin: "0 auto", padding: "48px 20px" }}>
-      <h1 style={{ fontSize: 28, margin: "0 0 16px" }}>Mail</h1>
+    <main className="px-page">
+      {/* A way home (polish iteration 1: no screen is a dead end). */}
+      <header className="px-header">
+        <Link href="/" className="px-wordmark">
+          impartly
+        </Link>
+      </header>
+      <h1 className="px-h1">Mail</h1>
       {outcome ? (
         <p role="status" data-testid="mail-outcome">
           {outcome}
@@ -81,12 +88,12 @@ export default async function MailPage({
       )}
       <p>
         {/* A plain link: starting the OAuth flow is a full navigation to Google. */}
-        <a href="/api/mail/gmail/connect" data-testid="connect-gmail">
+        <a href="/api/mail/gmail/connect" className="px-btn" data-testid="connect-gmail">
           {connections.some((c) => c.provider === "gmail") ? "Reconnect Gmail" : "Connect Gmail"} (read-only)
         </a>
       </p>
       <form method="post" action="/auth/sign-out">
-        <button type="submit" style={{ minHeight: 44 }}>
+        <button type="submit" className="px-btn px-btn-quiet">
           Sign out
         </button>
       </form>
