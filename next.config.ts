@@ -31,6 +31,14 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // The service worker: always checked for a new version (polish iteration 3).
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
+      },
+      {
         source: "/spike/voice",
         headers: [
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },

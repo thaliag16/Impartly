@@ -144,6 +144,15 @@ describe("access rules", () => {
     }
   });
 
+  it("the install and offline files are public, and nothing that only looks like them (polish iteration 3)", () => {
+    for (const p of ["/manifest.webmanifest", "/apple-icon", "/icon/192", "/icon/512", "/sw.js", "/offline"]) {
+      expect(isPublicPath(p), p).toBe(true);
+    }
+    for (const p of ["/icon", "/icon/", "/icon/192/x", "/icon/abc", "/offline/x", "/sw.js/x", "/manifest.json", "/apple-icon/x"]) {
+      expect(isPublicPath(p), p).toBe(false);
+    }
+  });
+
   it("signed out: pages redirect to /login with a safe next, APIs get 401", () => {
     expect(decideAccess("/mail", "?gmail=connected", false)).toEqual({ kind: "redirect", location: "/login?next=%2Fmail%3Fgmail%3Dconnected" });
     expect(decideAccess("/", "", false)).toEqual({ kind: "redirect", location: "/login" });

@@ -4,7 +4,18 @@
 // constant time by the route itself, lib/routes/cron-pull.ts). The proxy (proxy.ts)
 // applies this to every request; route handlers check the user again themselves.
 
-const PUBLIC_PATHS = new Set(["/login", "/auth/sign-in", "/api/cron/pull"]);
+// Polish iteration 3: the web app manifest, the home-screen icons, the service worker and
+// the offline screen are public too. The installer fetches them signed out, and none of
+// them holds user data.
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/auth/sign-in",
+  "/api/cron/pull",
+  "/manifest.webmanifest",
+  "/apple-icon",
+  "/sw.js",
+  "/offline",
+]);
 
 export function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return true;
@@ -12,7 +23,10 @@ export function isPublicPath(pathname: string): boolean {
   // copied from the pinned package at build (scripts/copy-ort-runtime.mjs). No app data
   // lives there.
   return (
-    pathname.startsWith("/_next/static/") || pathname.startsWith("/_next/image") || pathname.startsWith("/onnxruntime/")
+    pathname.startsWith("/_next/static/") ||
+    pathname.startsWith("/_next/image") ||
+    pathname.startsWith("/onnxruntime/") ||
+    /^\/icon\/\d+$/.test(pathname)
   );
 }
 
