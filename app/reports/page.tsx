@@ -3,6 +3,7 @@
 // through the server actions in ./actions.ts.
 
 import Link from "next/link";
+import { SiteNav } from "../ui/site-nav";
 import { redirect } from "next/navigation";
 import { loadReportsScreen } from "../../lib/reports/load";
 import { timezoneOptions } from "../../lib/schedule/delivery";
@@ -25,17 +26,6 @@ export default async function ReportsPage() {
         <Link href="/" className="px-wordmark">
           impartly
         </Link>
-        <nav aria-label="Pages" className="px-row">
-          <Link href="/listen" className="px-btn px-btn-quiet">
-            Listen
-          </Link>
-          <Link href="/newsletters" className="px-btn px-btn-quiet">
-            Newsletters
-          </Link>
-          <Link href="/settings" className="px-btn px-btn-quiet">
-            Settings
-          </Link>
-        </nav>
       </header>
       <div className="px-field">
         <span className="px-label px-muted">What you hear, and when</span>
@@ -58,6 +48,7 @@ export default async function ReportsPage() {
           Could not load your reports. Reload the page to try again.
         </p>
       )}
+      <SiteNav current="Reports" />
     </main>
   );
 }

@@ -333,3 +333,42 @@ test("free plan: switched-on mail senders count toward the 3 (run 58)", async ({
   await page.getByRole("switch", { name: /Harbor Notes/ }).click();
   await expect(page.getByRole("switch", { name: /Harbor Notes/ })).toHaveAttribute("aria-checked", "true");
 });
+
+// Polish (fresh-eyes review 2, critique 7): a newsletter's domain and check status are read,
+// not glanced at, so they are set in DM Sans as written ("newsletter.strictlyvc.com"), not
+// in uppercase Silkscreen, which wrapped mid-domain on a phone.
+test("domains and check status read in DM Sans, as written", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await resetFake(page);
+  await signIn(page, "/newsletters");
+  const suggested = page.getByRole("list", { name: "Suggested newsletters" }).getByRole("listitem").first();
+  await expect(suggested).toBeVisible();
+  const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
+    data: { email: E2E_USER.email, password: E2E_USER.password },
+  });
+  const userId = (await login.json()).user.id as string;
+  const domainStyle = (row: ReturnType<Page["locator"]>) =>
+    row.locator(".px-grow > :not(strong)").first().evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { font: s.fontFamily, transform: s.textTransform };
+    });
+  const fresh = await domainStyle(suggested);
+  expect(fresh.font).toMatch(/DM Sans/);
+  expect(fresh.transform).toBe("none");
+
+  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, {
+    data: {
+      user_id: userId,
+      feeds: [{ id: "11111111-1111-4111-8111-111111111111", title: "The Invented Ledger", feed_url: "https://newsletter.ledger.invented.example/rss" }],
+      newsletters: [],
+      summaries: [],
+    },
+  });
+  expect(r.ok()).toBe(true);
+  await page.reload();
+  const row = page.getByTestId("feed-row").first();
+  await expect(row).toContainText("newsletter.ledger.invented.example");
+  const mine = await domainStyle(row);
+  expect(mine.font).toMatch(/DM Sans/);
+  expect(mine.transform).toBe("none");
+});

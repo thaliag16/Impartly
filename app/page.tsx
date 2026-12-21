@@ -12,7 +12,8 @@ import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromDbTime, timeLabel } from "../lib/schedule/delivery";
 import { speedLabel, VOICE_LABELS } from "../lib/briefing/settings";
-import { briefingAtAGlance, type BriefingGlance } from "../lib/briefing/today";
+import { briefingAtAGlance, readyLabel, type BriefingGlance } from "../lib/briefing/today";
+import { loadDeliverySettings } from "../lib/schedule/settings";
 import { loadListenData } from "./listen/data";
 import { PlayIcon } from "./ui/icons";
 import { createComponentClient } from "../lib/supabase/server";
@@ -48,6 +49,8 @@ async function newslettersOn(client: SupabaseClient | null): Promise<number> {
 
 interface Today {
   glance: BriefingGlance;
+  /** "Ready 7:00 AM", or null when the time or zone can't be read. */
+  ready: string | null;
   voice: string;
   speed: string;
 }
@@ -55,11 +58,12 @@ interface Today {
 /** Today's briefing at a glance, or null when there is none yet (or it could not be read). */
 async function todayOf(client: SupabaseClient | null, picked: boolean): Promise<Today | null> {
   if (!client || !picked) return null;
-  const data = await loadListenData(client).catch(() => null);
+  const [data, delivery] = await Promise.all([loadListenData(client).catch(() => null), loadDeliverySettings(client).catch(() => null)]);
   if (!data || data.empty) return null;
   const glance = briefingAtAGlance(data.script, data.speed);
   if (glance.newsletters.length === 0) return null;
-  return { glance, voice: VOICE_LABELS[data.voice], speed: speedLabel(data.speed) };
+  const ready = readyLabel(data.deliveryAt, delivery?.timezone ?? "UTC", new Date());
+  return { glance, ready, voice: VOICE_LABELS[data.voice], speed: speedLabel(data.speed) };
 }
 
 function TodayCard({ today }: { today: Today }) {
@@ -68,9 +72,16 @@ function TodayCard({ today }: { today: Today }) {
   return (
     <>
       <section className="px-today" aria-labelledby="today-heading">
-        <h2 id="today-heading" className="px-label">
-          Today&apos;s briefing
-        </h2>
+        <div className="px-header">
+          <h2 id="today-heading" className="px-label">
+            Today&apos;s briefing
+          </h2>
+          {today.ready ? (
+            <span className="px-label" data-testid="today-ready">
+              {today.ready}
+            </span>
+          ) : null}
+        </div>
         <div className="px-today-row">
           {/* An estimate from the words (lib/briefing/today.ts): "About" for screen readers. */}
           <span className="px-today-length">

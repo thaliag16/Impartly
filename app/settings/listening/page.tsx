@@ -5,6 +5,7 @@
 // Read as the signed-in user under RLS; saving goes through ./actions.ts.
 
 import Link from "next/link";
+import { SiteNav } from "../../ui/site-nav";
 import { redirect } from "next/navigation";
 import { loadListenSettings, orderFeeds, savedOrderFor, type OrderableFeed } from "../../../lib/briefing/settings";
 import { createComponentClient, getComponentUser } from "../../../lib/supabase/server";
@@ -37,14 +38,6 @@ export default async function ListeningSettingsPage() {
         <Link href="/" className="px-wordmark">
           impartly
         </Link>
-        <nav aria-label="Pages" className="px-row">
-          <Link href="/settings" className="px-btn px-btn-quiet">
-            Delivery time
-          </Link>
-          <Link href="/listen" className="px-btn px-btn-quiet">
-            Listen
-          </Link>
-        </nav>
       </header>
       <div className="px-field">
         <span className="px-label px-muted">How you listen</span>
@@ -63,6 +56,7 @@ export default async function ListeningSettingsPage() {
           Could not load your settings. Reload the page to try again.
         </p>
       )}
+      <SiteNav current="Delivery time" />
     </main>
   );
 }

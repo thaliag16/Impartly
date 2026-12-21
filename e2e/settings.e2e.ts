@@ -75,8 +75,15 @@ test("signed out, /settings goes to sign-in and comes back", async ({ page }) =>
 
 test("first visit starts from the browser's zone; saving stores the user's row and shows the next briefing", async ({ page }) => {
   await signIn(page, "/settings");
-  await expect(page.getByTestId("saved-zone")).toHaveText("Not set yet. Until you save, briefings are ready at 7:00 AM UTC.");
-  await expect(page.getByTestId("next-briefing")).toHaveText(new RegExp(`^Your next briefing: ${WEEKDAY} 7:00 AM$`));
+  // Polish (fresh-eyes review 2): before saving, the card names one zone for each time.
+  // The UTC default is also given in the browser's zone, so "7:00" is never ambiguous.
+  const local = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }).format(
+    new Date(`${new Date().toISOString().slice(0, 10)}T07:00:00Z`),
+  );
+  await expect(page.getByTestId("saved-zone")).toHaveText(
+    `Not set yet. Until you save, briefings are ready at 7:00 AM UTC (${local} in Los Angeles). Pick your time below, then Save.`,
+  );
+  await expect(page.getByTestId("next-briefing")).toHaveText(new RegExp(`^Your next briefing: ${WEEKDAY} 7:00 AM UTC$`));
   await expect(page.getByLabel("Time zone")).toHaveValue("America/Los_Angeles");
   await expect(page.getByLabel("Delivery time")).toHaveValue("07:00");
   // The theme: Pixelify headline, square 3px card, Save is the one watermelon action.

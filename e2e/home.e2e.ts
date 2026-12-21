@@ -89,6 +89,8 @@ test("with a briefing ready, home shows it the way the mockup does: length, what
   const card = page.getByRole("region", { name: "Today's briefing" });
   await expect(card).toBeVisible();
   await expect(card).toContainText(/About \d+ min/);
+  // When it was ready, in the listener's zone (fresh-eyes review 2, critique 8).
+  await expect(card.getByTestId("today-ready")).toHaveText(/^Ready (?:[A-Z][a-z]{2} )?\d{1,2}:\d{2} [AP]M$/);
   await expect(card).toContainText("2 newsletters · voice: Heart · 1.00x");
   const play = card.getByRole("link", { name: "Listen to your briefing" });
   await expect(play).toHaveAttribute("href", "/listen");

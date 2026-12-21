@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iterations 12–18 (review 2's backlog, one batch)
+- Thalia asked to speed up: one PR for the rest of the backlog, a test first and a commit per fix.
+- Did: Delivery time names one zone per time before saving; one shared page-link foot on the five inner screens with Sign out last; domains in DM Sans; Mail explains Gmail before asking; Home's card says when it was ready; Reports has an empty state (new accounts have no report until their first newsletter); page headings grow 1.56× instead of 2× at 200% on a phone.
+- Checks: typecheck, lint, secret scan clean; unit and DB 1535/1535; UI 123/124 (the known macOS-only keyboard test).
+
 ### 2026-12-21 polish iteration 11 (no mid-word breaks in headings)
 - Picked: review 2's top fixable item, my own iteration 5 regression. Test first: at normal text, no heading or label on any screen (Home before and after newsletters) splits a word across lines (failed: "newsletters," on Home, "connect" on Privacy).
 - Did: dropped `hyphens: auto` from the heading rule; `overflow-wrap: anywhere` alone still breaks a word only when it can't fit on its own line. Split words at normal size: 2 → 0; the 200% tests still pass.

@@ -203,9 +203,9 @@ export function Picker({
                 <li key={m.id}>
                   <span className="px-grow">
                     <strong>{m.name}</strong>
-                    <span className="px-label px-muted">{m.site}</span>
+                    <span className="px-note">{m.site}</span>
                     {m.unavailable ? (
-                      <span className="px-label px-muted" data-testid="pick-unavailable">
+                      <span className="px-note" data-testid="pick-unavailable">
                         Not available: {m.unavailableLabel ?? "Impartly can't read it"}
                       </span>
                     ) : null}
@@ -328,7 +328,7 @@ export function Picker({
                 <li key={m.id}>
                   <span className="px-grow">
                     <strong>{m.name}</strong>
-                    <span className="px-label px-muted">{m.site}</span>
+                    <span className="px-note">{m.site}</span>
                   </span>
                   <button type="button" className="px-btn" disabled={!!busy} aria-label={`Check ${m.name}`} onClick={() => {
                     setQuery(m.name);
@@ -347,7 +347,8 @@ export function Picker({
                 <span className={f.included ? "px-dot px-dot-on" : "px-dot"} aria-hidden="true" />
                 <span className="px-grow">
                   <strong>{f.title}</strong>
-                  <span className="px-label px-muted">
+                  {/* Read, not glanced at: DM Sans as written (polish, fresh-eyes review 2). */}
+                  <span className="px-note">
                     {hostOf(f.homepage_url) || hostOf(f.feed_url)}
                     {f.last_error ? " · last check failed" : f.last_fetched_at ? ` · checked ${formatDate(f.last_fetched_at)}` : " · not checked yet"}
                   </span>

@@ -4,7 +4,7 @@
 // within 25%), so the length is an estimate and the card says "About".
 import { describe, expect, it } from "vitest";
 import { assembleBriefing, type BriefingItem } from "./script";
-import { briefingAtAGlance, WORDS_PER_MINUTE } from "./today";
+import { briefingAtAGlance, readyLabel, WORDS_PER_MINUTE } from "./today";
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ") + ".";
 const item = (id: string, feedId: string, source: string, summary: string): BriefingItem => ({
@@ -46,5 +46,23 @@ describe("briefingAtAGlance", () => {
 
   it("an empty briefing (only the spoken intro and outro) is zero minutes and no newsletters", () => {
     expect(briefingAtAGlance(assembleBriefing([]), 1)).toEqual({ minutes: 0, newsletters: [] });
+  });
+});
+
+describe("readyLabel", () => {
+  // 2026-12-21 is a Monday. 15:00Z is 7:00 AM in Los Angeles (PST, UTC-8).
+  it("today's briefing: just the time, in the listener's zone", () => {
+    expect(readyLabel("2026-12-21T15:00:00.000Z", "America/Los_Angeles", new Date("2026-12-21T18:30:00Z"))).toBe("Ready 7:00 AM");
+  });
+  it("an earlier day's briefing names the day", () => {
+    expect(readyLabel("2026-12-20T15:00:00.000Z", "America/Los_Angeles", new Date("2026-12-21T16:00:00Z"))).toBe("Ready Sun 7:00 AM");
+  });
+  it("the day is the listener's, not UTC's", () => {
+    // 06:30Z on the 22nd is still the 21st (10:30 PM) in Los Angeles.
+    expect(readyLabel("2026-12-21T15:00:00.000Z", "America/Los_Angeles", new Date("2026-12-22T06:30:00Z"))).toBe("Ready 7:00 AM");
+  });
+  it("an unreadable time or zone gives no label", () => {
+    expect(readyLabel("not a time", "UTC", new Date())).toBeNull();
+    expect(readyLabel("2026-12-21T15:00:00.000Z", "Not/AZone", new Date())).toBeNull();
   });
 });

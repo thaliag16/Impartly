@@ -95,3 +95,21 @@ test("a refused mic says how to allow it", async ({ page }) => {
     "Impartly isn't allowed to use the microphone. Allow it for this site in your browser's settings, then tap Ask again.",
   );
 });
+
+// Polish (fresh-eyes review 2, critique 6): Mail says what connecting does before asking,
+// in the same words as /privacy: optional (public feeds need no mailbox), read-only, never
+// sends, deletes or changes mail, and can be disconnected at any time.
+test("Mail explains what connecting Gmail does and doesn't do before asking", async ({ page }) => {
+  expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
+  await signIn(page, "/mail");
+  const about = page.getByTestId("mail-about");
+  await expect(about).toContainText("optional");
+  await expect(about).toContainText("public feeds");
+  await expect(about).toContainText("read-only");
+  await expect(about).toContainText("never send, delete or change your mail");
+  await expect(about).toContainText("disconnect at any time");
+  await expect(about.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy#mail");
+  const aboutBox = await about.boundingBox();
+  const connectBox = await page.getByTestId("connect-gmail").boundingBox();
+  expect(aboutBox!.y, "the explanation comes before the button").toBeLessThan(connectBox!.y);
+});

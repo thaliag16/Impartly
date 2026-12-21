@@ -6,6 +6,7 @@
 // actions arrive as props from page.tsx (this file imports no server module). Results and
 // errors are announced in each form's polite live region.
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { DELIVERY_TIMES, timeLabel, timezoneLabel } from "../../lib/schedule/delivery";
@@ -268,6 +269,18 @@ export function ReportsManager({
           Free plan: one report with up to 3 newsletters.
         </p>
       )}
+      {reports.length === 0 ? (
+        // A new account has no report until its first newsletter is picked (private.ensure_report;
+        // polish, fresh-eyes review 2): say so and lead there.
+        <section className="px-card px-field" data-testid="reports-empty">
+          <p className="px-body">
+            <strong>No report yet.</strong> Your first report starts when you pick your first newsletter.
+          </p>
+          <Link href="/newsletters" className="px-btn px-btn-primary">
+            Pick newsletters
+          </Link>
+        </section>
+      ) : null}
       {reports.map((r) => (
         <ReportForm key={r.id} report={r} newsletters={newsletters} timezones={timezones} actions={actions} />
       ))}

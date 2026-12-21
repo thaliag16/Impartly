@@ -165,3 +165,17 @@ test("signed out, /reports goes to sign in", async ({ page }) => {
   await page.goto("/reports");
   await expect(page).toHaveURL(/\/login\?next=%2Freports$/);
 });
+
+// Polish (fresh-eyes review 2, critique 9): a new account has no report until its first
+// newsletter is picked (private.ensure_report runs then). Reports says so and leads to
+// Newsletters, instead of a plan line and nothing to do.
+test("with no report yet, Reports says how one starts and leads to Newsletters", async ({ page }) => {
+  expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
+  await signIn(page, "/reports");
+  await expect(page.getByTestId("reports-empty")).toContainText("No report yet");
+  const next = page.getByRole("link", { name: "Pick newsletters" });
+  await expect(next).toHaveAttribute("href", "/newsletters");
+  await checkScreen(page, "reports, none yet");
+  await next.click();
+  await expect(page).toHaveURL(/\/newsletters$/);
+});

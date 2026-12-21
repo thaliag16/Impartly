@@ -60,7 +60,8 @@ body {
 .px-page h2,
 .px-wordmark,
 .px-loading-title,
-.px-label {
+.px-label,
+.px-note {
   overflow-wrap: anywhere;
 }
 
@@ -121,7 +122,10 @@ body {
 .px-h1 {
   margin: 0;
   font-family: var(--font-headline);
-  font-size: 2.5rem;
+  /* 40 px at the normal size; at very large text on a phone it still grows with the
+     reader's setting (the rem term) but less than body text, so fewer heading words must
+     break (e2e/text-size.e2e.ts). */
+  font-size: min(2.5rem, 1.25rem + 6vw);
   font-weight: 600;
   line-height: 1.05;
 }
@@ -655,4 +659,16 @@ fieldset.px-field {
 .px-today-play .px-icon {
   width: 28px;
   height: 32px;
+}
+
+/* The page links at the foot of every inner screen (app/ui/site-nav.tsx): set apart from
+   the page above by a dashed rule; the current page is filled in ink. */
+.px-site-foot {
+  border-top: 2px dashed var(--dune);
+  padding-top: 20px;
+}
+
+.px-btn[aria-current="page"] {
+  background: var(--mocha-ink);
+  color: var(--sand);
 }

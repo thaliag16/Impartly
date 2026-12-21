@@ -2,6 +2,7 @@
 // disconnect. Read as the signed-in user under RLS; the token column is not readable.
 
 import Link from "next/link";
+import { SiteNav } from "../ui/site-nav";
 import { redirect } from "next/navigation";
 import { createComponentClient, getComponentUser } from "../../lib/supabase/server";
 
@@ -52,7 +53,6 @@ export default async function MailPage({
 
   return (
     <main className="px-page">
-      {/* A way home (polish iteration 1: no screen is a dead end). */}
       <header className="px-header">
         <Link href="/" className="px-wordmark">
           impartly
@@ -90,17 +90,21 @@ export default async function MailPage({
       ) : (
         <p className="px-body">No mailbox is connected.</p>
       )}
+      {/* What connecting does, before asking (polish, fresh-eyes review 2); the same claims
+          as /privacy#mail. */}
+      <p className="px-body" data-testid="mail-about">
+        Connecting Gmail is optional: Impartly reads your newsletters from their public feeds, so you don&apos;t
+        need it. Connected, Impartly also picks up newsletters that arrive in your inbox. Access is read-only: it
+        can never send, delete or change your mail, and you can disconnect at any time here. More in{" "}
+        <Link href="/privacy#mail">Privacy</Link>.
+      </p>
       <p className="px-body">
         {/* A plain link: starting the OAuth flow is a full navigation to Google. */}
         <a href="/api/mail/gmail/connect" className="px-btn" data-testid="connect-gmail">
           {connections.some((c) => c.provider === "gmail") ? "Reconnect Gmail" : "Connect Gmail"} (read-only)
         </a>
       </p>
-      <form method="post" action="/auth/sign-out">
-        <button type="submit" className="px-btn px-btn-quiet">
-          Sign out
-        </button>
-      </form>
+      <SiteNav />
     </main>
   );
 }
