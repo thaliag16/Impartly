@@ -21,6 +21,19 @@ import {
 type Message = { kind: "error" | "done"; text: string };
 
 const noSubscribe = () => () => {};
+/** " (11:00 PM in Los Angeles)": the UTC default in the browser's zone, today; "" for UTC
+ *  or before the browser's zone is known (polish: one zone per time on this card). */
+function inZone(deliveryTime: string, zone: string | null): string {
+  if (!zone || zone === "UTC" || zone === "Etc/UTC") return "";
+  try {
+    const at = new Date(`${new Date().toISOString().slice(0, 10)}T${deliveryTime.slice(0, 5)}:00Z`);
+    const local = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: zone }).format(at);
+    return ` (${local} in ${(zone.split("/").pop() ?? zone).replace(/_/g, " ")})`;
+  } catch {
+    return "";
+  }
+}
+
 function browserZone(): string | null {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return isKnownTimezone(tz) ? currentZoneName(tz) : null;
@@ -81,12 +94,12 @@ export function DeliveryForm({
           Schedule
         </span>
         <p className="px-h2" data-testid="next-briefing">
-          {next ? `Your next briefing: ${next}` : "Your next briefing: not available right now"}
+          {next ? `Your next briefing: ${next}${saved.saved ? "" : " UTC"}` : "Your next briefing: not available right now"}
         </p>
         <p className="px-body" data-testid="saved-zone">
           {saved.saved
             ? `${timeLabel(saved.deliveryTime)} every day, ${timezoneLabel(saved.timezone)} time.`
-            : `Not set yet. Until you save, briefings are ready at ${timeLabel(saved.deliveryTime)} UTC.`}
+            : `Not set yet. Until you save, briefings are ready at ${timeLabel(saved.deliveryTime)} UTC${inZone(saved.deliveryTime, detected)}. Pick your time below, then Save.`}
         </p>
       </section>
 
