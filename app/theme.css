@@ -32,6 +32,15 @@
   --target: 44px;
 }
 
+/* Type is sized in rem, so it follows the reader's text size: the browser's default font
+   size everywhere, and on iPhone the Text Size setting (Dynamic Type), which Safari applies
+   through the system body font below. Polish iteration 5; e2e/text-size.e2e.ts. */
+@supports (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -39,6 +48,20 @@ body {
   color: var(--mocha-ink);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+}
+
+/* At a large text size a single heading word can be wider than a phone ("newsletters," at
+   200% is 534 px on a 375 px screen): hyphenate it, and break it only if it still does not
+   fit, so nothing scrolls sideways (WCAG 1.4.10; e2e/text-size.e2e.ts). Labels too: a
+   newsletter's domain ("newsletter.strictlyvc.com") has no space to wrap at. */
+.px-page h1,
+.px-page h2,
+.px-wordmark,
+.px-loading-title,
+.px-label {
+  overflow-wrap: anywhere;
+  -webkit-hyphens: auto;
+  hyphens: auto;
 }
 
 /* Square corners everywhere in the themed UI. */
@@ -89,7 +112,7 @@ body {
   align-items: center;
   color: var(--mocha-ink);
   font-family: var(--font-headline);
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 700;
   letter-spacing: 0.5px;
   text-decoration: none;
@@ -98,7 +121,7 @@ body {
 .px-h1 {
   margin: 0;
   font-family: var(--font-headline);
-  font-size: 40px;
+  font-size: 2.5rem;
   font-weight: 600;
   line-height: 1.05;
 }
@@ -106,13 +129,13 @@ body {
 .px-h2 {
   margin: 0;
   font-family: var(--font-headline);
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 600;
 }
 
 .px-label {
   font-family: var(--font-label);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.4;
   text-transform: uppercase;
   letter-spacing: 0.3px;
@@ -126,13 +149,13 @@ body {
    never Silkscreen (polish iteration 2; e2e/look.e2e.ts checks every screen). */
 .px-note {
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.45;
   color: var(--mocha-green);
 }
 
 .px-body {
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
   margin: 0;
 }
@@ -179,7 +202,7 @@ body {
   border: var(--border);
   padding: 12px 14px;
   margin: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.45;
 }
 
@@ -231,7 +254,7 @@ body {
   align-items: center;
   gap: 10px;
   min-height: var(--target);
-  font: 16px/1.4 var(--font-body);
+  font: 1rem/1.4 var(--font-body);
   cursor: pointer;
 }
 
@@ -257,7 +280,7 @@ fieldset.px-field {
 .px-input {
   min-height: var(--target);
   padding: 8px 12px;
-  font: 16px/1.4 var(--font-body);
+  font: 1rem/1.4 var(--font-body);
   background: var(--card);
   color: var(--mocha-ink);
   border: var(--border);
@@ -278,7 +301,7 @@ fieldset.px-field {
   justify-content: center;
   gap: 8px;
   font-family: var(--font-label);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-transform: uppercase;
   background: var(--card);
   color: var(--mocha-ink);
@@ -306,7 +329,7 @@ fieldset.px-field {
   background: var(--watermelon);
   color: var(--mocha-ink);
   font-family: var(--font-headline);
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 700;
   text-transform: none;
   padding: 8px 18px;
@@ -324,7 +347,7 @@ fieldset.px-field {
   min-width: 72px;
   padding: 8px 10px;
   font-family: var(--font-label);
-  font-size: 13px;
+  font-size: 0.8125rem;
   border: var(--border);
   cursor: pointer;
   display: inline-flex;
@@ -377,13 +400,13 @@ fieldset.px-field {
 
 .px-line {
   margin: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.5;
 }
 
 /* The sentence playing now. */
 .px-line-current {
-  font-size: 19px;
+  font-size: 1.1875rem;
   font-weight: 500;
   line-height: 1.45;
   padding: 4px 6px;
@@ -417,7 +440,7 @@ fieldset.px-field {
 
 .px-chip {
   font-family: var(--font-label);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.4;
   text-transform: uppercase;
   padding: 10px 12px;
@@ -475,7 +498,7 @@ fieldset.px-field {
 .px-ask {
   flex: 1;
   min-height: 72px;
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 
 /* ---- Loading screen (app/ui/loading-screen.tsx; laid out like the Listening mockup) -- */
@@ -540,7 +563,7 @@ fieldset.px-field {
 .px-loading-title {
   margin: 0;
   font-family: var(--font-headline);
-  font-size: 32px;
+  font-size: 2rem;
   font-weight: 600;
   line-height: 1.1;
 }

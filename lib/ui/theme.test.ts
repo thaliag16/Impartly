@@ -64,6 +64,18 @@ function contrast(a: string, b: string): number {
   return (l1 + 0.05) / (l2 + 0.05);
 }
 
+/**
+ * A font size in CSS px at the browser's default 16 px root: "20px" -> 20, "1.25rem" -> 20.
+ * Type is in rem so it follows the reader's text size (polish iteration 5); a larger text
+ * size only makes it bigger, so the default is the smallest it renders. Any other unit
+ * fails the check rather than passing unread.
+ */
+function cssPx(value: string | undefined): number {
+  const m = value?.trim().match(/^(\d+(?:\.\d+)?)(px|rem)$/);
+  if (!m) return Number.NaN;
+  return m[2] === "rem" ? Number(m[1]) * 16 : Number(m[1]);
+}
+
 /** The token a declaration value names, e.g. "var(--sand)" -> "sand". */
 const tokenOf = (value: string | undefined) => value?.match(/^var\(--([a-z-]+)\)$/)?.[1] ?? null;
 
@@ -148,9 +160,16 @@ describe("contrast (GOAL.md 1a: all text meets 4.5:1)", () => {
     for (const r of rules(css)) {
       const pair = `${tokenOf(r.decls.get("color"))}/${tokenOf(r.decls.get("background"))}`;
       if (!LARGE_TEXT_PAIRS.some(([a, b]) => `${a}/${b}` === pair)) continue;
-      expect(parseFloat(r.decls.get("font-size") ?? "0"), r.selector).toBeGreaterThanOrEqual(18.66);
+      expect(cssPx(r.decls.get("font-size")), r.selector).toBeGreaterThanOrEqual(18.66);
       expect(Number(r.decls.get("font-weight")), r.selector).toBeGreaterThanOrEqual(700);
     }
+  });
+
+  it("font sizes are read in px at the default root, and other units are not passed unread (control)", () => {
+    expect(cssPx("20px")).toBe(20);
+    expect(cssPx("1.25rem")).toBe(20);
+    expect(cssPx("1.25em")).toBeNaN();
+    expect(cssPx(undefined)).toBeNaN();
   });
 
   it("the contrast maths matches known values (control)", () => {
