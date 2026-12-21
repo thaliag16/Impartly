@@ -289,6 +289,12 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 0 (audit)
+- Picked: Thalia's polish mission ("make Impartly publish-ready"), as a web app (her choice, 2026-12-21). Branches `polish/<topic>`; the full scorecard is in `QUALITY_LOG.md`, and her open calls are in `DECISIONS_NEEDED.md`. Paid model calls are off for this loop (her choice).
+- Did: audit only, no code changed. Checks: build, typecheck, lint, secret scan pass; unit and DB 1510/1510; UI 65/66 (the known macOS-only keyboard test).
+- Scores (0–10): feel 6, voice loop 4, reliability 6, design 5, accessibility 7, summaries 8, security and cost 8, web launch readiness 3.
+- Next: iteration 1, Newsletters → Continue → Listen without the blocking wait.
+
 ### 2026-12-12 run 63
 - Picked: run 1 of the PostHog plan (Thalia, 2026-12-08: "Yes, US, no replay"). Branch `agent/phase3-analytics`, stacked on #85 (which holds the plan).
 - Design change from the plan, mine, for the rules: instead of `posthog-js` in the browser behind an `/ingest` proxy, the server sends events to PostHog's capture API (one JSON POST to `<host>/i/v0/e/` with the project key, event, `distinct_id` and properties; https://posthog.com/docs/api/capture). Gains: no new package (`posthog-js` 1.458.9 brings ten dependencies, among them preact and core-js, for autocapture and replay we keep off), no third-party script or cookie in the browser, the allow list is enforced on the server, and PostHog sees the server's address instead of the listener's.
