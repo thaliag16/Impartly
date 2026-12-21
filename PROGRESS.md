@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 8 (Home's briefing card, toward the Main mockup)
+- Picked: the review's second backlog item. Test first: `lib/briefing/today.test.ts` (4) and a Home UI test with a seeded briefing (both failed before).
+- Did: with a briefing ready, Home shows "Your briefing is ready.", a mocha-green "Today's briefing" card (about how many minutes, newsletters, voice and speed, one watermelon Play to `/listen`) and "In today's mix" (each newsletter, about how many minutes). Before the first briefing, Home is unchanged (the three steps). The length is estimated from the words at 165 words a minute. Existing data only; no new feature, no schema change.
+- Checks: typecheck, lint clean; unit and DB 1531/1531; UI 102/103 (the known macOS-only keyboard test).
+
 ### 2026-12-21 polish iteration 7 (privacy promises under test, PR #96 on main)
 - Picked: the review's privacy item. Tests only: the answer route never hands the question or answer to the database or logs; a real Ask sends no audio, just the question's text. Each proved to fail on a deliberate break.
 - Found nothing to fix. Checks on #96: unit and DB 1512/1512; UI 67/68 (the known macOS-only keyboard test).

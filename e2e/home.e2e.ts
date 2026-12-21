@@ -10,13 +10,15 @@ import { signIn } from "./sign-in";
 const FAKE_SUPABASE = `http://127.0.0.1:${Number(process.env.FAKE_AUTH_PORT ?? 54329)}`;
 const WATERMELON_RGB = "rgb(238, 106, 130)";
 
-async function seed(page: Page, feeds: { id: string; title: string; feed_url: string }[]) {
+async function seed(page: Page, feeds: { id: string; title: string; feed_url: string }[], briefing: Record<string, unknown> = {}) {
   expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
   const login = await page.request.post(`${FAKE_SUPABASE}/auth/v1/token?grant_type=password`, {
     data: { email: E2E_USER.email, password: E2E_USER.password },
   });
   const userId = (await login.json()).user.id as string;
-  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, { data: { user_id: userId, feeds, newsletters: [], summaries: [] } });
+  const r = await page.request.post(`${FAKE_SUPABASE}/__e2e/seed-briefing`, {
+    data: { user_id: userId, feeds, newsletters: [], summaries: [], ...briefing },
+  });
   expect(r.ok()).toBe(true);
 }
 
@@ -59,6 +61,47 @@ test("with newsletters on, home's main action is Listen to your briefing", async
   await checkScreen(page, "home, newsletters on");
   await expect(page.getByRole("link", { name: "Change newsletters" })).toHaveAttribute("href", "/newsletters");
   await main.click();
+  await expect(page).toHaveURL(/\/listen$/);
+});
+
+test("with a briefing ready, home shows it the way the mockup does: length, what's in it, one Play (polish iteration 8)", async ({ page }) => {
+  const LEDGER = "11111111-1111-4111-8111-111111111111";
+  const HARBOR = "22222222-2222-4222-8222-222222222222";
+  const now = Date.now();
+  await seed(
+    page,
+    [
+      { id: LEDGER, title: "The Invented Ledger", feed_url: "https://ledger.invented.example/rss" },
+      { id: HARBOR, title: "Harbor Notes", feed_url: "https://harbor.invented.example/rss" },
+    ],
+    {
+      newsletters: [
+        { id: "aaaaaaaa-0000-4000-8000-000000000001", feed_id: LEDGER, subject: "Larkspur raises", received_at: new Date(now - 3_600_000).toISOString() },
+        { id: "aaaaaaaa-0000-4000-8000-000000000002", feed_id: HARBOR, subject: "Ferry changes", received_at: new Date(now - 7_200_000).toISOString() },
+      ],
+      summaries: [
+        { newsletter_id: "aaaaaaaa-0000-4000-8000-000000000001", summary_text: "Larkspur Robotics raised 40 million dollars. Fernhill Capital led it." },
+        { newsletter_id: "aaaaaaaa-0000-4000-8000-000000000002", summary_text: "The harbor ferry adds two evening trips. Fares stay the same." },
+      ],
+    },
+  );
+  await signIn(page, "/");
+  const card = page.getByRole("region", { name: "Today's briefing" });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText(/About \d+ min/);
+  await expect(card).toContainText("2 newsletters · voice: Heart · 1.00x");
+  const play = card.getByRole("link", { name: "Listen to your briefing" });
+  await expect(play).toHaveAttribute("href", "/listen");
+  await expect(play).toHaveCSS("background-color", WATERMELON_RGB);
+  const mix = page.getByRole("list", { name: "In today's mix" });
+  await expect(mix.getByRole("listitem")).toHaveCount(2);
+  await expect(mix.getByRole("listitem").nth(0)).toContainText("The Invented Ledger");
+  await expect(mix.getByRole("listitem").nth(0)).toContainText(/\d+ min/i);
+  await expect(mix.getByRole("listitem").nth(1)).toContainText("Harbor Notes");
+  // Onboarding steps are for before the first briefing.
+  await expect(page.getByRole("list", { name: "How it works" })).toHaveCount(0);
+  await checkScreen(page, "home, briefing ready");
+  await play.click();
   await expect(page).toHaveURL(/\/listen$/);
 });
 
