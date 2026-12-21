@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 11 (no mid-word breaks in headings)
+- Picked: review 2's top fixable item, my own iteration 5 regression. Test first: at normal text, no heading or label on any screen (Home before and after newsletters) splits a word across lines (failed: "newsletters," on Home, "connect" on Privacy).
+- Did: dropped `hyphens: auto` from the heading rule; `overflow-wrap: anywhere` alone still breaks a word only when it can't fit on its own line. Split words at normal size: 2 → 0; the 200% tests still pass.
+- Checks: typecheck, lint clean; unit and DB 1531/1531; UI 114/115 (the known macOS-only keyboard test).
+
 ### 2026-12-21 polish fresh-eyes review 2
 - Every screen at 390 px, read cold. Ten critiques in QUALITY_LOG.md; the worst fixable ones: Home's heading hyphenates mid-word at normal size (my iteration 5 regression), navigation differs on every screen, Sign out sits in the top nav, and Delivery time names two different 7:00s before saving. Backlog re-ranked; scores unchanged.
 

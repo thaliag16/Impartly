@@ -85,3 +85,40 @@ for (const screen of SCREENS) {
     expect(await overflow(page)).toEqual({ sideways: false, clipped: [] });
   });
 }
+
+// Polish iteration 11 (fresh-eyes review 2, critique 2): at the normal text size, headings
+// and labels never break a word across lines ("newslet-ters"). Only at very large text may a
+// word that cannot fit be broken, and the 200% tests above check that nothing then scrolls
+// sideways. A word counts as split when its rendered text spans more than one line box.
+async function splitWords(page: Page) {
+  return page.evaluate(() => {
+    const split: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("main h1, main h2, main .px-wordmark, main .px-label"))) {
+      if (el.closest(".px-visually-hidden") || el.getClientRects().length === 0) continue;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? "";
+        for (const m of text.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, m.index!);
+          range.setEnd(node, m.index! + m[0].length);
+          const tops = new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+          if (tops.size > 1) split.push(m[0]);
+        }
+      }
+    }
+    return split;
+  });
+}
+
+for (const screen of [...SCREENS, { path: "/", signedIn: true, fresh: true }] as (typeof SCREENS[number] & { fresh?: boolean })[]) {
+  test(`${screen.path}${screen.fresh ? " (no newsletters yet)" : ""} at normal text: no heading or label breaks a word`, async ({ page }) => {
+    if (screen.fresh) expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
+    else await seedBriefing(page);
+    if (screen.signedIn) await signIn(page, screen.path);
+    else await page.goto(screen.path);
+    await screen.ready?.(page);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await splitWords(page)).toEqual([]);
+  });
+}
