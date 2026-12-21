@@ -1,0 +1,86 @@
+# Quality log
+
+The polish loop's scorecard. The bar has 8 items, each scored 0–10 against the **web app**
+(Thalia, 2026-12-21: "lets make this a web app"; native iOS stays Phase 4). Every score cites
+evidence. Paid model calls are off for this loop (stand-ins only), so real-model numbers are
+listed as open, not guessed. Open product calls are in `DECISIONS_NEEDED.md`.
+
+## Iteration 0: audit (2026-12-21, branch `polish/audit-0`, base `main` @ 613433c)
+
+### Checks
+
+| Check | Result |
+| --- | --- |
+| `npm run build` | pass (6 s) |
+| `npm run typecheck` | pass (a first run failed on a stale `.next/types` from another branch; clean after the build) |
+| `npm run lint` | pass, 0 warnings |
+| `npm test` with local Postgres | **1510 / 1510** pass, 83 files |
+| `npm run test:e2e` | **65 / 66**. The one failure is `settings.e2e.ts` "works from the keyboard alone". It is known to fail on macOS only (native select ArrowDown) and passes on Linux CI. |
+| `npm run scan:secrets` | 0 findings |
+| `npm run eval:summaries` | not run (paid). Last real run: 100% (20/20), injection 5/5 (run 27, PR #42) |
+| `bench:render` | not rerun locally. CI baseline 10.433 calibrated; last CI 9.628 |
+| CI on `main` | green (Checks run 49363744550) |
+| Supabase security advisor | No RLS gaps. Two `private` tables have RLS and no policy, which is deny-all as designed. **Leaked-password protection is off** (a dashboard setting). |
+| Supabase performance advisor | 6 unindexed composite foreign keys (info level); 1 unused index |
+
+### Page walk (production build, fake auth, stand-in renderer, 375×812 and 1280×800)
+
+Script and screenshots are in the session scratchpad, not committed.
+
+| Page | Load (local) | Layout shift | Long tasks | axe (WCAG 2.2 AA) | Reflow at 320 px | Targets < 44 px |
+| --- | --- | --- | --- | --- | --- | --- |
+| `/login` | 550 ms | 0.003 | 0 | 0 | ok | 0 |
+| `/` | 545 ms | 0 | 0 | 0 | ok | 0 |
+| `/newsletters` | 533 ms | 0 | 0 | 0 | ok | 0 |
+| `/reports` | 549 ms | 0 | 0 | 0 | ok | 0 |
+| `/settings` | 549 ms | 0 | 0 | 0 | ok | 0 |
+| `/settings/listening` | 546 ms | 0 | 0 | 0 | ok | 0 |
+| `/listen` | 560 ms | 0.012 | 0 | 0 | ok | 0 |
+| `/mail` | 515 ms | 0 | 0 | 0 | ok | **1** ("Connect Gmail" link, 200×21) |
+
+Further measurements:
+- **Text size:** with the root font size set to 200%, body text stays at 16 px on every page, because the type scale is in `px`. Text ignores the reader's own text-size setting. Browser zoom still reflows.
+- **Offline:** reloading `/listen` offline shows the browser's own `ERR_INTERNET_DISCONNECTED` page. There is no offline page.
+- **Newsletters → Listen:** after adding a newsletter, "Get my briefing now" took **4.3 s** to reach `/listen` with the stand-in pull. It waits on `briefNow()` (budget 50 s, `maxDuration` 60 s) before navigating. `/listen` then shows "No new newsletters since your last briefing" as a 0:02 "briefing" in the full player, with a second "Get my briefing now" button under it.
+- **Tap to first audio:** once audio is prepared, Play → `playing` takes **< 1 ms**. But `PlayerView` renders **every** sentence (`prepareClips` over the whole script) before Play is enabled. At the iPhone's measured 0.61× real time (4 threads), a 10-minute briefing would be ready after about 16 minutes. Cached reloads are immediate.
+- **Answer latency:** only the stand-in has been measured (CI models job). The real median over 20 questions is still open (paid run).
+- **Mic loop:** the e2e tests pass for "nothing plays while the mic is open", the Bell at start and end, and resume on the same sentence.
+
+### Scores
+
+| # | Bar item | Score | Evidence |
+| --- | --- | --- | --- |
+| 1 | Feel | **6** | Layout shift ≤ 0.012 and no long tasks on every page; ~550 ms local loads. Against that: the 4.3 s (up to 60 s) blocking hop from Newsletters to Listen, and the full-briefing render before Play. No transition jank was found because there are almost no transitions. |
+| 2 | Voice loop | **4** | Play responds in < 1 ms once ready, and the mic/Bell/resume tests pass. But first audio waits for the whole render (about 16 min for a 10-min briefing on iPhone, uncached), and answer latency is unmeasured on the real model. The bar's < 2 s target and GOAL.md's < 5 s are both unproven. |
+| 3 | Reliability | **6** | 1510 unit + 65/66 e2e green; error text exists on Listen and Newsletters. Offline shows the browser's error page. The empty Listen state is a fake 2-second player. Blocking pulls leave the user waiting on the wrong screen. |
+| 4 | Design | **5** | Tokens live in one file, enforced by `lib/ui/theme.test.ts`, and no hard-coded hex values on shipped screens. Against that: **`/login` is unstyled** (browser-default inputs and a grey system button) and it's the first screen. Home differs from the mockup (no "Today" briefing card, no "In today's mix", a flat 5-button nav) and shows a dev link, "Open the audio test" (`/spike`, which has hard-coded hex). Silkscreen is used for full sentences on Home and Newsletters (GOAL.md: Silkscreen is for labels and times). The waveform fills only half the width on desktop. There's no dark mode (proposal in DECISIONS_NEEDED). |
+| 5 | Accessibility | **7** | 0 axe violations on 8 pages; reflow fine at 320 px; reduced motion handled in `theme.css` and `loading-screen.tsx`; the switch and remove controls are labelled. Against that: px type ignores text-size settings, one target is 21 px tall, and long all-caps pixel text hurts readability. |
+| 6 | Summaries | **8** | Real eval 100% (20/20) and injection 5/5 in CI. The grader checks key facts, no outside facts, length, speakability and injection. Not rerun this loop (stand-ins only). Traceability is enforced by the grader, but no source span is shown to the listener. |
+| 7 | Security & cost | **8** | RLS on every table, with a second-user test and the advisor confirming it. Secret scan clean. Site-wide headers (PR #88). Answers capped at 10/day per user, with searches per answer capped. Costs: summaries about $0.0001 each (run 27); each answer about $0.011; device render logged in `render_log`. Gaps: leaked-password protection is off; the Gmail OAuth routes are sign-in-only with no rate limit (low risk). |
+| 8 | Web launch readiness | **3** | No web app manifest, icons, `apple-touch-icon` or `theme-color`. No offline page or privacy page. No explanation before the mic permission prompt. Unstyled sign-in. A dev link on Home. |
+
+### Screen-flow map (Thalia: "if i click on my newsletters and click continue it go to listen")
+
+| Screen | Primary action today | Back / out | Problem |
+| --- | --- | --- | --- |
+| `/login` | Sign in → `?next=` | none | unstyled |
+| `/` | Pick newsletters, or Listen to your briefing | n/a | 5 secondary buttons with equal weight, including a dev test |
+| `/newsletters` | Find → Add, then a "Ready to listen?" card, "Get my briefing now" | wordmark, Reports, Delivery time | the Continue step blocks for up to 60 s; the card sits mid-page above the list |
+| `/listen` | Play / Ask | back arrow → `/` | when empty: a fake 2-second player plus a second "Get my briefing now" |
+| `/settings`, `/settings/listening`, `/reports` | Save | wordmark and nav | ok |
+| `/mail` | Connect Gmail | | small target |
+
+### Backlog (ranked toward a new user's first 60 seconds)
+
+1. **Newsletters → Continue → Listen, at once.** One watermelon Continue goes straight to `/listen`. `/listen` prepares the briefing itself (pull, summarize, render) with progress, and never shows a fake player when empty. Test: a journey e2e where the URL is `/listen` within 1 s, then the preparing state, then Play.
+2. **Style `/login`** with the pixel system (wordmark, `px-` inputs, primary button). Test: axe plus a token-class assertion.
+3. **Home hierarchy.** Drop the dev "Open the audio test" link from Home (keep `/spike` reachable by URL). One primary action, then a short secondary nav.
+4. **Silkscreen only for labels:** sentences in DM Sans. Test: no element with more than 40 characters of text in Silkscreen.
+5. **Play before the whole render:** start when the first newsletter's clips are ready, and render the rest ahead of the playhead. Test: with the stand-in renderer delayed, Play is enabled after N clips, not all.
+6. **Web manifest, icons, `theme-color`, `apple-touch-icon`, offline page.**
+7. **`rem` type scale and spacing tokens**, so text follows the reader's text size. Test: body text doubles at a 200% root size.
+8. `/mail` "Connect Gmail" target ≥ 44 px; waveform full width on desktop.
+9. A privacy page and a short "why the mic" line before the first permission prompt.
+10. A migration file indexing the 6 composite foreign keys (additive; applying it in production is Thalia's call).
+
+Next: iteration 1, item 1 (screen flow).
