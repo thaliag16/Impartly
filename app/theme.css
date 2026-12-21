@@ -122,7 +122,10 @@ body {
 .px-h1 {
   margin: 0;
   font-family: var(--font-headline);
-  font-size: 2.5rem;
+  /* 40 px at the normal size; at very large text on a phone it still grows with the
+     reader's setting (the rem term) but less than body text, so fewer heading words must
+     break (e2e/text-size.e2e.ts). */
+  font-size: min(2.5rem, 1.25rem + 6vw);
   font-weight: 600;
   line-height: 1.05;
 }

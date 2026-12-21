@@ -122,3 +122,22 @@ for (const screen of [...SCREENS, { path: "/", signedIn: true, fresh: true }] as
     expect(await splitWords(page)).toEqual([]);
   });
 }
+
+// Polish (carried backlog item): at very large text on a phone, the page heading still grows
+// with the reader's setting, but less than body text, so fewer heading words must break
+// across lines. At the normal size it is unchanged: 40 px on a phone and on a desktop.
+test("the page heading grows with large text, but less than body text, on a phone", async ({ page }) => {
+  expect((await page.request.post(`${FAKE_SUPABASE}/__e2e/reset`)).ok()).toBe(true);
+  await signIn(page, "/");
+  const h1 = page.getByRole("heading", { level: 1 });
+  const size = async () => parseFloat(await h1.evaluate((el) => getComputedStyle(el).fontSize));
+  expect(await size()).toBe(40);
+  await page.addStyleTag({ content: DOUBLE_TEXT });
+  const big = await size();
+  expect(big / 40, "grows with the reader's text size").toBeGreaterThanOrEqual(1.4);
+  expect(big / 40, "but less than double").toBeLessThanOrEqual(1.7);
+  console.log(`[text-size] heading words split at 200% on a 375 px phone: ${JSON.stringify(await splitWords(page))}`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addStyleTag({ content: "html { font-size: 100% !important; }" });
+  expect(await size()).toBe(40);
+});
