@@ -84,3 +84,28 @@ Further measurements:
 10. A migration file indexing the 6 composite foreign keys (additive; applying it in production is Thalia's call).
 
 Next: iteration 1, item 1 (screen flow).
+
+## Iteration 1: screen flow (2026-12-21, branch `polish/screen-flow`, stacked on `polish/audit-0`)
+
+Picked: backlog item 1, Thalia's ask: "if i click on my newsletters and click continue it go to listen".
+
+- **Test first:** `e2e/journey.e2e.ts`, 7 tests. Before the fix, 2 failed for the right reasons: no Continue button on `/newsletters`, and `/mail` had no link home. The other 5 pages already linked home.
+- **Changed:**
+  - `/newsletters`: "Get my briefing now" is now **Continue to Listen**. It opens `/listen?prepare=1` at once and no longer waits on the pull.
+  - `/listen`: with nothing to play it shows its own empty screen (`EmptyBriefing` in `app/listen/empty-offer.tsx`), not a 0:02 player with Play and Ask over "No new newsletters". Arriving from Continue, the pull starts by itself, so nobody presses "get my briefing" twice.
+  - `/mail`: the pixel layout, a wordmark link home, and the Connect link as a 44 px button.
+  - `BackIcon` moved to `app/ui/icons.tsx`. The home copy now matches the new flow.
+- **Existing test updated (tighter, not looser):** `newsletters.e2e.ts` now asserts the "Continue to Listen" label and that the URL is `/listen?prepare=1` within 5 s (it was `/listen` within 30 s).
+- **Metric:**
+  - Continue → Listen heading went from **4,300 ms to a median of 50 ms** (5 runs: 78, 51, 49, 49, 50; stand-in pull, local build). With real newsletters the old wait could reach 60 s; that wait now happens on Listen, with a status line.
+  - Targets under 44 px went from 1 to **0** on every page.
+- **Checks:** typecheck, lint and secret scan pass. Unit and DB 1510/1510. UI **72/73**; the one failure is the same macOS-only keyboard test.
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 1 | Feel | 6 | **7** | the blocking hop is gone (50 ms) |
+| 3 | Reliability | 6 | **7** | no player over an empty briefing; no dead-end screen |
+| 5 | Accessibility | 7 | 7 | 0 small targets; px type is still open |
+| others | | | unchanged | |
+
+Next: iteration 2, a styled `/login` and the Home hierarchy (backlog items 2 and 3).

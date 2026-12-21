@@ -10,12 +10,10 @@ import { FREE_FEED_LIMIT } from "../../lib/feeds/types";
 import type { FeedRow } from "../../lib/feeds/types";
 import { loadCatalog } from "../../lib/sources/web/catalog";
 import { createComponentClient, getComponentUser } from "../../lib/supabase/server";
-import { addAction, briefNowAction, previewAction, removeAction, setIncludedAction } from "./actions";
+import { addAction, previewAction, removeAction, setIncludedAction } from "./actions";
 import { Picker } from "./picker";
 
 export const dynamic = "force-dynamic";
-// "Get my briefing now" pulls and summarizes inside one server action (lib/feeds/brief-now.ts).
-export const maxDuration = 60;
 
 export default async function NewslettersPage() {
   const client = await createComponentClient();
@@ -68,7 +66,7 @@ export default async function NewslettersPage() {
         freeLimit={freeLimit}
         mailOn={mailOn}
         catalog={catalogPicks(loadCatalog())}
-        actions={{ preview: previewAction, add: addAction, setIncluded: setIncludedAction, remove: removeAction, briefNow: briefNowAction }}
+        actions={{ preview: previewAction, add: addAction, setIncluded: setIncludedAction, remove: removeAction }}
       />
     </main>
   );

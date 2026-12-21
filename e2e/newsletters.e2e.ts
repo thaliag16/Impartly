@@ -234,7 +234,7 @@ test("a catalog newsletter Impartly cannot read says so in the list and on Check
   expect(await storedFeeds(page)).toEqual([]);
 });
 
-test("after picking, one button gets the briefing now: it is the main action, then it opens Listen", async ({ page }) => {
+test("after picking, Continue to Listen is the main action and opens Listen at once", async ({ page }) => {
   // No newsletters yet: no briefing button.
   await expect(page.getByTestId("brief-now")).toHaveCount(0);
   await page.getByLabel("Name or website").fill("strictly");
@@ -242,10 +242,11 @@ test("after picking, one button gets the briefing now: it is the main action, th
   await page.getByTestId("add").click();
   await expect(page.getByTestId("picker-done")).toHaveText("Added StrictlyVC.");
 
-  // With a newsletter on and the search box empty, "Get my briefing now" is the one main action.
+  // With a newsletter on and the search box empty, "Continue to Listen" is the one main action.
   const card = page.getByTestId("brief-now");
   await expect(card.getByRole("heading", { name: "Ready to listen?" })).toBeVisible();
   const button = page.getByTestId("brief-now-button");
+  await expect(button).toHaveText("Continue to Listen");
   await expect(button).toHaveCSS("background-color", WATERMELON_RGB);
   await expect(page.getByTestId("find")).not.toHaveCSS("background-color", WATERMELON_RGB);
   await checkScreen(page, "ready to listen");
@@ -255,9 +256,10 @@ test("after picking, one button gets the briefing now: it is the main action, th
   await expect(button).not.toHaveCSS("background-color", WATERMELON_RGB);
   await page.getByLabel("Name or website").fill("");
 
-  // The pull here is the UI tests' stand-in (the fake Supabase has no pipeline); then Listen opens.
+  // Listen opens straight away and does the pull there (polish iteration 1; e2e/journey.e2e.ts
+  // checks what Listen shows next).
   await button.click();
-  await expect(page).toHaveURL(/\/listen$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/listen\?prepare=1$/, { timeout: 5_000 });
 });
 
 async function seedFeeds(page: Page, feeds: { id: string; title: string; feed_url: string; included?: boolean }[], tier?: "free" | "paid") {

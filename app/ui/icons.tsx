@@ -93,3 +93,7 @@ export const HourglassIcon = () => (
     ]}
   />
 );
+
+// The back arrow (moved here from the player in polish iteration 1, so the empty Listen
+// screen can use it too).
+export const BackIcon = () => <Pixels size={[8, 8]} cells={[[3, 0, 2, 2], [1, 2, 2, 2], [0, 3, 8, 2], [1, 4, 2, 2], [3, 6, 2, 2]]} />;
