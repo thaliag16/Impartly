@@ -109,3 +109,30 @@ Picked: backlog item 1, Thalia's ask: "if i click on my newsletters and click co
 | others | | | unchanged | |
 
 Next: iteration 2, a styled `/login` and the Home hierarchy (backlog items 2 and 3).
+
+## Iteration 2: sign-in and Home (2026-12-21, branch `polish/login-home`, stacked on `polish/screen-flow`)
+
+Picked: backlog items 2, 3 and 4. These are the first things a new user sees: the sign-in screen, Home, and long sentences set in the pixel label font.
+
+- **Test first:** `e2e/look.e2e.ts`, 10 tests. Before the fix, 5 failed for the right reasons:
+  - `/login` had no wordmark, unthemed inputs and a grey system button, and its error wasn't a themed alert.
+  - Silkscreen sentences on Home ("Ready every day at your delivery time…") and on Newsletters ("Catalog names, a domain, or a feed address" and "Free plan: up to 3 newsletters. 1 of 3 on.").
+  - Home linked to `/spike`.
+- **Changed:**
+  - `/login` uses the pixel system: the wordmark, a "Welcome back" label, `px-input` fields in a card, a watermelon Sign in, and the error in `px-alert`. The heading "Sign in to Impartly" is unchanged, so `auth.e2e.ts` still holds.
+  - New `.px-note` in `app/theme.css` (DM Sans 14 px, mocha green) for help and status lines. It replaces Silkscreen on Home's steps and the picker's hint and plan line.
+  - Home no longer links to "Open the audio test". `/spike` still works by URL for testing.
+- **Metric:**
+  - Silkscreen text runs over 40 characters, across 8 screens: **4 → 0**.
+  - Styled inputs and buttons on `/login`: 0 of 3 → 3 of 3.
+  - Dev links on Home: 1 → 0.
+  - axe: still 0 violations.
+- **Checks:** typecheck, lint and secret scan pass; theme unit tests 23/23. Unit and DB 1510/1510. UI **83/84**; the one failure is the known macOS-only keyboard test.
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 4 | Design | 5 | **6** | the first screen is on-brand; labels vs reading text follows GOAL.md. Still open: Home vs the mockup ("Today" card, today's mix), dark mode, desktop waveform |
+| 5 | Accessibility | 7 | 7 | long all-caps runs gone; px type still ignores text size |
+| 8 | Web launch readiness | 3 | **4** | styled sign-in, no dev link; still no manifest, offline page or privacy page |
+
+Next: iteration 3, the web app manifest, icons, `theme-color` and an offline page (backlog item 6).
