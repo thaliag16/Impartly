@@ -289,6 +289,9 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish fresh-eyes review 2
+- Every screen at 390 px, read cold. Ten critiques in QUALITY_LOG.md; the worst fixable ones: Home's heading hyphenates mid-word at normal size (my iteration 5 regression), navigation differs on every screen, Sign out sits in the top nav, and Delivery time names two different 7:00s before saving. Backlog re-ranked; scores unchanged.
+
 ### 2026-12-21 polish iteration 10 (foreign-key indexes, PR #99 on main)
 - Picked: review item 6. Test first: `tests/db/fk-indexes.test.ts` lists foreign keys in public and private without an index on their columns (6 before; a control catches a new one).
 - Did: migration `20261221120000_fk_indexes.sql`, six additive `create index if not exists`. After: 0. Not applied to production (DECISIONS_NEEDED.md).

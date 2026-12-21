@@ -417,3 +417,48 @@ Picked: review backlog item 6 (audit: the Supabase performance advisor's six uni
 | --- | --- | --- | --- | --- |
 | 3 | Reliability | 7 | **7** | deletes stay fast as tables grow, once applied; the render wait and real-device checks still cap it |
 | 7 | Security & cost | 8 | **8** | unchanged; the advisor's performance lints are down to the one unused index |
+
+## Fresh-eyes review 2 (after iteration 10, 2026-12-21)
+
+Every screen screenshotted at 390×844 on the stack top (#98 plus the iteration 10 log), as a new user and with a briefing ready. Read cold, as someone opening Impartly for the first time. The ten harshest critiques, worst first:
+
+1. **The first listen of the day still waits for the whole briefing to render** (Feel). The time-left estimate (iteration 6) makes the wait honest, not shorter. Blocked on the play-early decision (DECISIONS_NEEDED.md).
+2. **Home's heading breaks "newslet-ters" mid-word at normal text size on a phone** (Design; my regression from iteration 5). `hyphens: auto` was added so long words wrap at 200% text, but browsers also hyphenate a word that would have fit whole on the next line. `overflow-wrap: anywhere` alone already prevents the sideways scroll.
+3. **Every screen has a different navigation row** (Feel, Design). Newsletters: Reports, Delivery time, Sign out. Delivery time: Newsletters, Reports, Sign out. Listening: Delivery time, Listen. Reports: Listen, Newsletters, Settings. Mail: Sign out only. Home is reached only by the wordmark, which doesn't look like a link. The mockup's tab bar is a product call, but one consistent set of links isn't.
+4. **"Sign out" sits in the top navigation as a peer of the pages** (Newsletters, Delivery time, Mail). On a fresh account the first three buttons under the wordmark are things a new user doesn't need, and the one they might tap by mistake signs them out.
+5. **Delivery time contradicts itself before you save** (Feel). The green card says "Your next briefing: Tue 7:00 AM" and "Until you save, briefings are ready at 7:00 AM UTC", while the time-zone menu already shows America/Los Angeles. Which 7:00 is it?
+6. **Mail explains nothing** (Ship-readiness). "No mailbox is connected." and a button. It doesn't say why you'd connect Gmail, what read-only means, or that public feeds work without it. Sign out is the second button.
+7. **Domain names are set in uppercase Silkscreen and wrap mid-domain** ("NEWSLETTER.STRICTLYVC / .COM", "· NOT CHECKED / YET") on Newsletters. A domain is read, not glanced at; iteration 2's rule puts read text in DM Sans.
+8. **Home's briefing card doesn't say when the briefing was ready** (Feel). The mockup's "READY 7:00" tells you it's today's; Home says "Your briefing is ready." even if it's yesterday's. The delivery time is already loaded.
+9. **Reports shows nothing to act on if an account has no report** (Reliability). In production a trigger gives every account a default report, so only stand-in data shows it, but if that ever fails the page is a heading and one line with no action.
+10. **Voice and real-device numbers are still all stand-ins** (Voice, 4). Tap-to-audio, Ask-to-Bell and answer latency on an iPhone with real models are unmeasured and can only be measured by Thalia (the spend and device decisions).
+
+What holds up: every screen is on the palette and fonts, one watermelon action per screen, readable at 200% text, axe-clean, installable, honest about privacy, and the newsletters → Continue → Listen journey is one tap.
+
+**Re-ranked backlog** (fixable now, without a product decision):
+
+| # | Item | Bar item | Critique |
+| --- | --- | --- | --- |
+| 1 | Hyphenate headings only when a word can't fit (normal size: no breaks; 200%: no sideways scroll) | Design | 2 |
+| 2 | Delivery time: one clear zone before saving | Feel | 5 |
+| 3 | One navigation set on every inner screen, Sign out moved to the page foot | Feel, Design | 3, 4 |
+| 4 | Domains and feed status in DM Sans on Newsletters | Design | 7 |
+| 5 | Mail: say what connecting does and doesn't do | Ship-readiness | 6 |
+| 6 | Home card: when the briefing was ready | Feel | 8 |
+| 7 | Reports: an empty state with a way forward | Reliability | 9 |
+| 8 | Headings scale less at very large text (carried over) | Accessibility | — |
+
+Blocked on Thalia: play early (1), the tab bar (3, beyond a consistent link set), dark mode, sign-up, account deletion, the FK migration in production, and every real-model and real-iPhone measurement (10).
+
+| # | Item | Score | Why it stays |
+| --- | --- | --- | --- |
+| 1 | Feel | 7 | the render wait; inconsistent navigation |
+| 2 | Voice | 4 | unmeasured on real models and devices |
+| 3 | Reliability | 7 | real-device behaviour unverified |
+| 4 | Design | 8 | a regression (hyphenation) and inconsistent nav; dark mode pending |
+| 5 | Accessibility | 9 | holds |
+| 6 | Summaries | 8 | the real eval needs a paid model run |
+| 7 | Security & cost | 8 | leaked-password protection is off (Thalia) |
+| 8 | Ship-readiness | 7 | sign-up and account deletion decisions; Mail copy |
+
+Next: iteration 11, backlog item 1 (heading hyphenation).
