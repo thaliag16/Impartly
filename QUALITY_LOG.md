@@ -376,3 +376,25 @@ Picked: review backlog item 2. The Main mockup (GOAL.md 1a, "Today" artboard) le
 | 4 | Design | 7 | **8** | Home now matches the mockup's main screen, short of the tab bar and greeting (product calls) |
 
 Next: iteration 9, the waveform width on desktop (review item 5).
+
+## Iteration 9: the waveform spans the player on desktop (2026-12-21, stacked on #97)
+
+Picked: review backlog item 5 (audit finding: "The waveform fills only half the width on desktop"). The 40 bars are capped at 6 px each, so at the 600 px page width they stopped short and left an empty strip beside the progress.
+
+- **Test first (failed before):** `e2e/listen.e2e.ts` "the waveform spans the player's width", at 1280×800 and 375×812. The first bar's left edge to the last bar's right edge must cover at least 97% of the row; every bar must be at most 6 px wide; the page must not scroll sideways.
+- **Did:** `.px-wave` gets `justify-content: space-between` in `app/theme.css`. The bars keep their thin pixel look and spread across the row. Which bars count as played is still worked out from the bar's index, and the bars are evenly spaced, so the played edge still matches the time.
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Waveform span on desktop (1280 px) | 59.5% of the row | 100% |
+  | Waveform span on a phone (375 px) | ≥97% | unchanged |
+  | Widest bar | 6 px | 6 px |
+
+- **Checks:** typecheck, lint pass. Unit and DB 1531/1531. UI 104/105 (2 new; the one failure is the known macOS-only keyboard test).
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 4 | Design | 8 | **8** | the last layout gap from the audit is closed; 9 waits on dark mode (proposal awaiting Thalia) and the tab-bar call |
+
+Next: iteration 10, the FK index migration file (review item 6; applying it is Thalia's call), then the fresh-eyes review.

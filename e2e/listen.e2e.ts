@@ -468,3 +468,29 @@ test("with one report, there is no report choice (run 56)", async ({ page }) => 
   await open(page);
   await expect(page.getByRole("navigation", { name: "Reports" })).toHaveCount(0);
 });
+
+// Polish iteration 9 (review item 5): the waveform spans the player's full width on a
+// desktop screen and on a phone, with thin bars, and never scrolls sideways.
+for (const [label, viewport] of [
+  ["desktop", { width: 1280, height: 800 }],
+  ["phone", { width: 375, height: 812 }],
+] as const) {
+  test(`the waveform spans the player's width (${label})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await open(page);
+    const wave = page.getByRole("progressbar", { name: "Briefing progress" });
+    const span = await wave.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const bars = [...el.children].map((b) => b.getBoundingClientRect());
+      return {
+        container: box.width,
+        covered: bars[bars.length - 1].right - bars[0].left,
+        widest: Math.max(...bars.map((b) => b.width)),
+        pageScrolls: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    expect(span.covered / span.container, "share of the row the bars cover").toBeGreaterThanOrEqual(0.97);
+    expect(span.widest, "bars stay thin").toBeLessThanOrEqual(6);
+    expect(span.pageScrolls).toBe(false);
+  });
+}
