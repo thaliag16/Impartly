@@ -53,6 +53,7 @@ import { createWorkerTranscriber, type WorkerTranscriber } from "../../lib/speec
 import type { LoadingStage } from "../../lib/ui/loading";
 import { BackIcon } from "../ui/icons";
 import { LoadingScreen } from "../ui/loading-screen";
+import { micFailureNote, useMicPermission } from "./mic-permission";
 import { answersOffNote, DAILY_LIMIT_NOTE, type AnswersAvailability } from "../../lib/answer/availability";
 import type { BriefingVoice } from "../../lib/speech/pins";
 import { buildCue } from "../spike/tone";
@@ -194,6 +195,9 @@ export function PlayerView({
   const [levels, setLevels] = useState<number[]>([]);
   const [state, setState] = useState<PlayerState | null>(null);
   const [listening, setListening] = useState(false);
+  // Until the mic has been allowed, a note by Ask says what it does with it (iteration 4).
+  const micPermission = useMicPermission();
+  const showMicNote = micPermission === "prompt" || micPermission === "denied";
   // Why the last question recording stopped (lib/speech/question-recorder.ts); for tests.
   const [askEnd, setAskEnd] = useState<RecordReason | null>(null);
   const [askQuestion, setAskQuestion] = useState<string | null>(null);
@@ -456,9 +460,9 @@ export function PlayerView({
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    } catch {
+    } catch (error) {
       void context.close().catch(() => undefined);
-      setNote("The microphone is not available. Check the browser's permission for this site.");
+      setNote(micFailureNote(error));
       setListening(false);
       asking.current = false;
       await player.micClosed();
@@ -689,11 +693,23 @@ export function PlayerView({
           {playing ? <PauseIcon /> : <PlayIcon />}
           <span className="px-visually-hidden">{playing ? "Pause" : "Play"}</span>
         </button>
-        <button type="button" className="px-btn px-btn-primary px-ask" onClick={() => void ask()} disabled={controlsOff}>
+        <button
+          type="button"
+          className="px-btn px-btn-primary px-ask"
+          onClick={() => void ask()}
+          disabled={controlsOff}
+          aria-describedby={showMicNote ? "mic-note" : undefined}
+        >
           <MicIcon />
           Ask
         </button>
       </div>
+      {showMicNote ? (
+        <p className="px-note" id="mic-note" data-testid="mic-note">
+          Ask uses the microphone only after you tap Ask, for up to 10 seconds, and turns your words into text on this
+          device. <Link href="/privacy#voice">More about your voice</Link>
+        </p>
+      ) : null}
 
       <p className="px-body px-muted" role="status" data-testid="player-status">
         {phase.kind === "preparing"
