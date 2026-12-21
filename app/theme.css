@@ -122,6 +122,15 @@ body {
   color: var(--mocha-green);
 }
 
+/* Help and status lines: anything read for more than a label is DM Sans (GOAL.md 1a),
+   never Silkscreen (polish iteration 2; e2e/look.e2e.ts checks every screen). */
+.px-note {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--mocha-green);
+}
+
 .px-body {
   font-size: 16px;
   line-height: 1.5;

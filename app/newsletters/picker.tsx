@@ -190,7 +190,7 @@ export function Picker({
               {busy === "find" ? "Looking…" : "Find"}
             </button>
           </div>
-          <span id={hintId} className="px-label px-muted">
+          <span id={hintId} className="px-note">
             Catalog names, a domain, or a feed address
           </span>
         </form>
@@ -308,7 +308,7 @@ export function Picker({
           Your newsletters
         </h2>
         {freeLimit != null && !listUnavailable ? (
-          <p className="px-label px-muted" data-testid="plan-line">
+          <p className="px-note" data-testid="plan-line">
             {`Free plan: up to ${freeLimit} newsletters. ${feeds.filter((f) => f.included).length + mailOn} of ${freeLimit} on${
               mailOn > 0 ? `, including ${mailOn} mail sender${mailOn === 1 ? "" : "s"}` : ""
             }.`}
