@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 3 (installable web app)
+- Picked: home-screen install and an offline screen. Test first: `e2e/install.e2e.ts` (4 of 4 failed before).
+- Did: manifest, pixel sound-wave icons (192/512/180 px, colours from the theme), theme colour, `/offline` and a navigation-only service worker. No new dependency.
+- Checks: unit and DB 1514/1514; install and spike UI tests 9/9 on re-run. Not checked on a real iPhone. Details in `QUALITY_LOG.md`.
+
 ### 2026-12-21 polish iteration 2 (sign-in and Home)
 - Picked: the first screens a new user sees. Test first: `e2e/look.e2e.ts` (5 of 10 failed before).
 - Did: `/login` in the pixel system; help lines in DM Sans (`.px-note`) instead of Silkscreen; no audio-test link on Home. Silkscreen runs over 40 characters went from 4 to 0.
