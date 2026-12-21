@@ -325,3 +325,25 @@ Picked: the review's top backlog item. The first listen of the day still renders
 | 3 | Reliability | 7 | **7** | an estimate never shows from too little timing (unit-pinned) |
 
 Next: iteration 7, the privacy claims guarded by tests (review item 10), based on `main` where possible.
+
+## Iteration 7: the voice and question privacy promises, under test (2026-12-21, PR #96, based on `main`)
+
+Picked: review item 10. `/privacy` promises "the recording never leaves your device" and "Impartly does not keep your questions or the answers", but only the analytics claim was test-guarded. As the review proposed, this PR is based on `main`: it touches no file the stack changes, so it can merge in any order. This log entry lives here because `QUALITY_LOG.md` isn't on `main` yet.
+
+- **Tests:**
+  - `lib/routes/answer-privacy.test.ts`: the answer route hands the question only to the answerer, never to the newsletter read, the daily count or a log line, and the answer never reaches them either. The real answer steps only read; their one write is `answer_take(p_user_id, p_cap)`.
+  - `e2e/voice-privacy.e2e.ts`: a real Ask with a scripted voice, recording every request, beacon and socket. Nothing audio-like leaves (type, WAV header, or a body over 4 KB), no socket opens, and the one `/api/answer` request is JSON with exactly `question` and `newsletterId`.
+  - `e2e/seed.ts`: the shared seeding helper (review item 9, started).
+- **Proved to bite:** these guard behaviour that was already correct, so each needed a check that it can fail. Adding `console.info(question)` to the route fails the unit test. A control test shows the UI check catches a WAV upload.
+- **Found:** nothing. The app keeps both promises.
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Privacy-page claims guarded by a test | 1 of 7 sections (analytics) | 3 (analytics, voice, questions) |
+
+- **Checks on #96's branch:** unit and DB tests 1512/1512; UI tests 67/68 (the known macOS-only keyboard test).
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 7 | Security & cost | 8 | **8** | the privacy promises that matter most are now enforced. Still open: leaked-password protection is off (Thalia), and the Gmail OAuth routes have no rate limit (low risk) |

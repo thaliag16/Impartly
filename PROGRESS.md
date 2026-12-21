@@ -289,6 +289,10 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 7 (privacy promises under test, PR #96 on main)
+- Picked: the review's privacy item. Tests only: the answer route never hands the question or answer to the database or logs; a real Ask sends no audio, just the question's text. Each proved to fail on a deliberate break.
+- Found nothing to fix. Checks on #96: unit and DB 1512/1512; UI 67/68 (the known macOS-only keyboard test).
+
 ### 2026-12-21 polish iteration 6 (time left while rendering)
 - Picked: the fresh-eyes review's first backlog item. Test first: time-left unit tests, a progress-detail test and a Listen UI test (all failed before).
 - Did: an honest estimate of the time left on the loading screen while the first listen of the day renders, in whole minutes, only after 2 s of timed rendering.
