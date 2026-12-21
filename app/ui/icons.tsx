@@ -97,3 +97,6 @@ export const HourglassIcon = () => (
 // The back arrow (moved here from the player in polish iteration 1, so the empty Listen
 // screen can use it too).
 export const BackIcon = () => <Pixels size={[8, 8]} cells={[[3, 0, 2, 2], [1, 2, 2, 2], [0, 3, 8, 2], [1, 4, 2, 2], [3, 6, 2, 2]]} />;
+
+// Play (moved here from the player in polish iteration 8, for Home's briefing card).
+export const PlayIcon = () => <Pixels size={[7, 8]} cells={[[0, 0, 2, 8], [2, 1, 2, 6], [4, 2, 2, 4], [6, 3, 1, 2]]} />;

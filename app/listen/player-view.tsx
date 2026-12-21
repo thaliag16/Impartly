@@ -52,7 +52,7 @@ import { micAudio, recordQuestion, type RecordReason } from "../../lib/speech/qu
 import { createWorkerTranscriber, type WorkerTranscriber } from "../../lib/speech/worker-transcriber";
 import type { LoadingStage } from "../../lib/ui/loading";
 import { createTimeLeft } from "../../lib/ui/time-left";
-import { BackIcon } from "../ui/icons";
+import { BackIcon, PlayIcon } from "../ui/icons";
 import { LoadingScreen } from "../ui/loading-screen";
 import { micFailureNote, useMicPermission } from "./mic-permission";
 import { answersOffNote, DAILY_LIMIT_NOTE, type AnswersAvailability } from "../../lib/answer/availability";
@@ -83,7 +83,6 @@ const Icon = ({ w, h, cells }: { w: number; h: number; cells: [number, number, n
     ))}
   </svg>
 );
-const PlayIcon = () => <Icon w={7} h={8} cells={[[0, 0, 2, 8], [2, 1, 2, 6], [4, 2, 2, 4], [6, 3, 1, 2]]} />;
 const PauseIcon = () => <Icon w={6} h={7} cells={[[0, 0, 2, 7], [4, 0, 2, 7]]} />;
 const PrevIcon = () => <Icon w={8} h={7} cells={[[0, 0, 1, 7], [5, 0, 1, 7], [4, 1, 1, 5], [3, 2, 1, 3], [2, 3, 1, 1], [7, 0, 1, 7], [6, 1, 1, 5]]} />;
 const NextIcon = () => <Icon w={8} h={7} cells={[[7, 0, 1, 7], [2, 0, 1, 7], [3, 1, 1, 5], [4, 2, 1, 3], [5, 3, 1, 1], [0, 0, 1, 7], [1, 1, 1, 5]]} />;

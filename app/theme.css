@@ -609,3 +609,47 @@ fieldset.px-field {
     animation: none;
   }
 }
+
+/* Home's "Today's briefing" card (polish iteration 8; the Main mockup, GOAL.md 1a): sand on
+   mocha green, the briefing's length large in the headline font, one watermelon Play. */
+.px-today {
+  background: var(--mocha-green);
+  color: var(--sand);
+  border: var(--border);
+  box-shadow: var(--shadow-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.px-today-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.px-today-length {
+  font-family: var(--font-headline);
+  font-size: 3.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.px-today-length small {
+  font-size: 1.5rem;
+}
+
+.px-today-play {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  flex: none;
+}
+
+.px-today-play .px-icon {
+  width: 28px;
+  height: 32px;
+}

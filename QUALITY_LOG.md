@@ -347,3 +347,32 @@ Picked: review item 10. `/privacy` promises "the recording never leaves your dev
 | # | Item | Before | After | Why |
 | --- | --- | --- | --- | --- |
 | 7 | Security & cost | 8 | **8** | the privacy promises that matter most are now enforced. Still open: leaked-password protection is off (Thalia), and the Gmail OAuth routes have no rate limit (low risk) |
+
+## Iteration 8: Home's briefing card, toward the Main mockup (2026-12-21, stacked on #95)
+
+Picked: review backlog item 2. The Main mockup (GOAL.md 1a, "Today" artboard) leads with a briefing card: length, newsletters, voice, speed, one Play, then "In today's mix". Home had only the three how-it-works steps, so on a normal morning the listener read onboarding text every day. Kept to existing data: the mockup's greeting by name, the date and the TODAY / LIBRARY / SETTINGS tab bar are not built (no name is stored; the tab bar would be a new navigation model, a product call).
+
+- **Tests first (failed before):**
+  - `lib/briefing/today.test.ts`: per-newsletter and total minutes from the script's words, speed scales it, an empty briefing is 0 and lists nothing.
+  - `e2e/home.e2e.ts` "with a briefing ready…": the card is a region named "Today's briefing", says the newsletter count, voice and speed, has one watermelon link to `/listen`; "In today's mix" lists both newsletters with minutes; the onboarding steps are gone; axe clean.
+- **Did:**
+  - `lib/briefing/today.ts`: `briefingAtAGlance(script, speed)`, 165 words a minute (the rate `tests/speech/kokoro.models.ts` holds Kokoro to, within 25%). An estimate, so screen readers hear "About N min".
+  - `app/page.tsx`: reads the briefing with the Listen page's own loader (`loadListenData`, same RLS-scoped reads); on any failure Home falls back to the steps.
+  - `app/theme.css`: `.px-today` card classes, tokens only. The play icon moved to `app/ui/icons.tsx`, shared with the player.
+  - The Play link keeps the name "Listen to your briefing", so the older Home and Listen tests and anyone's habit still find it.
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Mockup "Today" elements on Home (card, length, count, voice/speed, Play, mix list) | 0 of 6 | 6 of 6 |
+  | Taps from opening the app to the player, briefing ready | 1 (after reading the steps) | 1 (the Play on the card) |
+
+  Screenshot at 390 px: card and mix list fit with no sideways scroll; the 200% text test still passes.
+- **Checks:** typecheck, lint pass. Unit and DB 1531/1531 (4 new). UI 102/103 (the known macOS-only keyboard test).
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 1 | Feel | 7 | **7** | Home now answers "what's today?" at a glance; the render wait still caps it |
+| 4 | Design | 7 | **8** | Home now matches the mockup's main screen, short of the tab bar and greeting (product calls) |
+
+Next: iteration 9, the waveform width on desktop (review item 5).
