@@ -54,7 +54,7 @@ export default async function Home() {
           <li>
             <span className="px-grow">
               <strong>1. Pick newsletters</strong>
-              <span className="px-label px-muted">
+              <span className="px-note">
                 {picked ? `${on} newsletter${on === 1 ? "" : "s"} on.` : "Start here."}
               </span>
             </span>
@@ -62,7 +62,7 @@ export default async function Home() {
           <li>
             <span className="px-grow">
               <strong>2. Get your briefing</strong>
-              <span className="px-label px-muted">
+              <span className="px-note">
                 Ready every day at your delivery time, or right away when you press Continue.
               </span>
             </span>
@@ -70,7 +70,7 @@ export default async function Home() {
           <li>
             <span className="px-grow">
               <strong>3. Listen and ask</strong>
-              <span className="px-label px-muted">Tap Ask to ask about what you hear.</span>
+              <span className="px-note">Tap Ask to ask about what you hear.</span>
             </span>
           </li>
         </ol>
@@ -113,9 +113,6 @@ export default async function Home() {
         </Link>
         <Link href="/mail" className="px-btn">
           Mail connection
-        </Link>
-        <Link href="/spike" className="px-btn">
-          Open the audio test
         </Link>
       </nav>
     </main>

@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 2 (sign-in and Home)
+- Picked: the first screens a new user sees. Test first: `e2e/look.e2e.ts` (5 of 10 failed before).
+- Did: `/login` in the pixel system; help lines in DM Sans (`.px-note`) instead of Silkscreen; no audio-test link on Home. Silkscreen runs over 40 characters went from 4 to 0.
+- Checks: unit and DB 1510/1510; UI 83/84 (the known macOS-only keyboard test). Details in `QUALITY_LOG.md`.
+
 ### 2026-12-21 polish iteration 1 (screen flow)
 - Picked: Newsletters → Continue → Listen (Thalia's ask). Test first: `e2e/journey.e2e.ts` (2 of 7 failed before).
 - Did: Continue opens `/listen?prepare=1` at once; Listen gets the briefing itself, with its own empty screen instead of a player; `/mail` gets a way home. Continue → Listen went from 4.3 s to 50 ms (median of 5).
