@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 4 (privacy page and mic explainer)
+- Picked: privacy page and what Ask does with the mic. Test first: `e2e/privacy.e2e.ts` (4 of 5 failed before).
+- Did: public `/privacy` (7 sections, each claim checked against the code), linked from sign-in and Home; a note under Ask until the mic is allowed; a refused mic says how to allow it. Account deletion is left to Thalia (DECISIONS_NEEDED.md).
+- Checks: unit and DB 1516/1516; UI 91/92 (the known macOS-only keyboard test). Details in `QUALITY_LOG.md`.
+
 ### 2026-12-21 polish iteration 3 (installable web app)
 - Picked: home-screen install and an offline screen. Test first: `e2e/install.e2e.ts` (4 of 4 failed before).
 - Did: manifest, pixel sound-wave icons (192/512/180 px, colours from the theme), theme colour, `/offline` and a navigation-only service worker. No new dependency.

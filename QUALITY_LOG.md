@@ -173,3 +173,43 @@ Picked: backlog item 6. Thalia asked to "make this a web app", and an app on the
 
 Not verified: "Add to Home Screen" on a real iPhone (the listing for Thalia).
 Next: iteration 4, a privacy page and the mic explainer (backlog item 9).
+
+## Iteration 4: privacy page and mic explainer (2026-12-21, branch `polish/privacy`, stacked on `polish/installable`)
+
+Picked: backlog item 9. A launch needs a privacy page, and the first tap on Ask opened the browser's mic prompt with no word from Impartly about what it would do.
+
+- **Test first:** `e2e/privacy.e2e.ts`, 5 tests. Before the fix, 4 failed:
+  - `/privacy` redirected to sign-in;
+  - sign-in and Home had no Privacy link;
+  - Listen had no mic note;
+  - a refused mic said only "not available".
+  The fifth test ("once allowed, the note is gone") passed trivially before the note existed.
+- **Changed:**
+  - `/privacy`: public and static, 7 plain-language sections (voice, questions, newsletters, spoken briefing, mail, analytics, account). Each claim has a source comment naming the code that makes it true. I checked these before writing:
+    - The mic opens only inside Ask and is capped at 10 s.
+    - Moonshine runs in the browser and the recording is never uploaded.
+    - Questions and answers are never stored; `answer_usage` holds a count per day.
+    - Gmail uses `gmail.readonly` only, with tokens in Vault.
+    - `render_log` holds timings and a coarse device class, with no text.
+    - Nothing calls `lib/analytics`.
+  - `lib/ui/privacy.test.ts`: fails if analytics starts being sent while the page says none is.
+  - Privacy links on sign-in and Home.
+  - Listen: until the mic is allowed, a note under Ask says "only after you tap Ask, for up to 10 seconds… text on this device", links to `/privacy#voice`, and is tied to Ask by `aria-describedby`. A refused mic now says how to allow it. A missing mic says to connect one.
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Launch items present (privacy page, linked from sign-in, mic explained before the prompt, refusal says how to fix) | 0/4 | 4/4 |
+
+  axe still finds 0 violations, including on `/privacy`.
+- **Caught on the way:** the model-boundary test (`lib/summarizer/summarizer.test.ts`) flagged a source comment on the page that named the summary model's env var. I reworded the comment; the test is unchanged.
+- **Checks:** typecheck, lint and secret scan pass. Unit and DB tests: 1516/1516. UI tests: **91/92** on a quiet machine; the one failure is the known macOS-only keyboard test.
+- **For Thalia** (DECISIONS_NEEDED.md): there's no in-app account deletion. The page says to ask the operator. Options: (a) build a Settings delete flow, (b) add a contact address, (c) leave it.
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 5 | Accessibility | 7 | **8** | mic note is announced with Ask; refusal message gives a fix; axe clean on every page incl. /privacy |
+| 7 | Security & cost | 8 | **8** | privacy claims now test-guarded (analytics), no change to data flows |
+| 8 | Web launch readiness | 6 | **7** | privacy page and mic explainer; account deletion waits on Thalia |
+
+Next: iteration 5, play before the whole briefing is rendered (backlog item 5, the biggest Feel gap), then the fresh-eyes review.
