@@ -60,7 +60,8 @@ body {
 .px-page h2,
 .px-wordmark,
 .px-loading-title,
-.px-label {
+.px-label,
+.px-note {
   overflow-wrap: anywhere;
 }
 
