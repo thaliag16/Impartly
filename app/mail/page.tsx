@@ -60,22 +60,26 @@ export default async function MailPage({
       </header>
       <h1 className="px-h1">Mail</h1>
       {outcome ? (
-        <p role="status" data-testid="mail-outcome">
+        <p className="px-body" role="status" data-testid="mail-outcome">
           {outcome}
         </p>
       ) : null}
       {connections.length ? (
-        <ul style={{ padding: 0, listStyle: "none", display: "grid", gap: 12 }}>
+        <ul className="px-list">
           {connections.map((c) => (
             <li key={c.id}>
-              <div>
-                {c.provider === "gmail" ? "Gmail" : c.provider}: {c.account_address} ({STATUS[c.status] ?? c.status})
+              <div className="px-grow">
+                <div className="px-body">
+                  {c.provider === "gmail" ? "Gmail" : c.provider}: {c.account_address} ({STATUS[c.status] ?? c.status})
+                </div>
+                <div className="px-note">
+                  Last pulled: {c.last_synced_at ? new Date(c.last_synced_at).toUTCString() : "not yet"}
+                </div>
               </div>
-              <div>Last pulled: {c.last_synced_at ? new Date(c.last_synced_at).toUTCString() : "not yet"}</div>
               {c.provider === "gmail" ? (
                 <form method="post" action="/api/mail/gmail/disconnect">
                   <input type="hidden" name="connection_id" value={c.id} />
-                  <button type="submit" style={{ minHeight: 44 }}>
+                  <button type="submit" className="px-btn px-btn-quiet">
                     Disconnect
                   </button>
                 </form>
@@ -84,9 +88,9 @@ export default async function MailPage({
           ))}
         </ul>
       ) : (
-        <p>No mailbox is connected.</p>
+        <p className="px-body">No mailbox is connected.</p>
       )}
-      <p>
+      <p className="px-body">
         {/* A plain link: starting the OAuth flow is a full navigation to Google. */}
         <a href="/api/mail/gmail/connect" className="px-btn" data-testid="connect-gmail">
           {connections.some((c) => c.provider === "gmail") ? "Reconnect Gmail" : "Connect Gmail"} (read-only)

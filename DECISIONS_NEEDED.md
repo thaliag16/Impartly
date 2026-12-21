@@ -60,3 +60,28 @@ I did not build a delete flow. It is a new feature that destroys data, and the m
 The page links to GitHub issues for questions, since there's no contact address in the repo. Tell me if you want an email address there instead.
 
 The page also says "This version of Impartly sends no product analytics". That's true now: nothing calls `lib/analytics`. `lib/ui/privacy.test.ts` fails if something starts calling it before the page is updated, which would happen if PR #87 (analytics route) merges first.
+
+## Starting the briefing before it is fully rendered (polish iteration 5, 2026-12-21)
+
+**The problem.** On the first visit of the day, Listen renders every sentence before Play appears. At the iPhone's measured 0.61x real time, a 10-minute briefing means about 16 minutes on the loading screen. That's the biggest gap left in Feel. Later visits the same day play at once from the cache.
+
+**Why I didn't change it.** Run 24 (PROGRESS.md; `lib/briefing/queue.ts`) chose to render the whole briefing first and play it as one file through one `<audio>` element. On iOS Safari, only a media element keeps playing when the phone locks and owns the lock-screen controls, and a source switch can be refused while locked and leaves a gap. GOAL.md Phase 2's "plays as one queue" rests on that. Playing early means giving some of that up, so it's your call.
+
+**Options:**
+- **(a) Play in parts.** The first part is the intro and the first newsletter, rendered and played as soon as it's ready. Each later newsletter becomes its own file, switched in at the newsletter boundary. Time to first audio drops to the first newsletter's render (about 1–2 min on the iPhone rather than 16). Risk: iOS may refuse the switch while locked, so the briefing would stop at a newsletter boundary on a locked phone. Needs your real-iPhone lock-screen test before shipping. About one run.
+- **(b) Stream one file** with ManagedMediaSource (iOS 17.1+). Each sentence would be encoded to AAC with WebCodecs and appended as it renders. That keeps one element and no gaps, but it's a large new build, and AAC encoding support in Safari's WebCodecs needs checking first. Several runs.
+- **(c) Keep it, and make the wait honest.** Show an estimated time left on the loading screen, from the measured render speed. Small, and in scope as polish.
+- **(d) Keep it as is.**
+
+**My recommendation:** (c) now, since it's cheap and in scope. Then (a) behind a setting, once you've tried a locked iPhone. I haven't built any of these yet.
+
+## How do new people get an account? (fresh-eyes review, 2026-12-21)
+
+`/login` only signs in. Accounts are created by hand in the Supabase project, and GOAL.md and the README never mention sign-up. That works for you and testers, but not for a public launch.
+
+**Options:**
+- (a) Open sign-up with email confirmation (Supabase Auth). Leaked-password protection is still off; see above.
+- (b) Invite-only: you add people, and sign-in stays as it is.
+- (c) A waitlist page.
+
+Not built; your call.
