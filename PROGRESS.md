@@ -289,6 +289,19 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish fresh-eyes review 2
+- Every screen at 390 px, read cold. Ten critiques in QUALITY_LOG.md; the worst fixable ones: Home's heading hyphenates mid-word at normal size (my iteration 5 regression), navigation differs on every screen, Sign out sits in the top nav, and Delivery time names two different 7:00s before saving. Backlog re-ranked; scores unchanged.
+
+### 2026-12-21 polish iteration 10 (foreign-key indexes, PR #99 on main)
+- Picked: review item 6. Test first: `tests/db/fk-indexes.test.ts` lists foreign keys in public and private without an index on their columns (6 before; a control catches a new one).
+- Did: migration `20261221120000_fk_indexes.sql`, six additive `create index if not exists`. After: 0. Not applied to production (DECISIONS_NEEDED.md).
+- Checks: typecheck, lint, secret scan clean; unit and DB 1533/1533.
+
+### 2026-12-21 polish iteration 9 (waveform spans the player on desktop)
+- Picked: review item 5. Test first: a Listen UI test at 1280 and 375 px wide measures the bars' span (failed on desktop: 59.5% of the row).
+- Did: one CSS line, `justify-content: space-between` on `.px-wave`: the 40 thin bars spread across the row. Desktop 59.5% → 100%; phone unchanged; bars stay at most 6 px; no sideways scroll.
+- Checks: typecheck, lint clean; unit and DB 1531/1531; UI 104/105 (the known macOS-only keyboard test).
+
 ### 2026-12-21 polish iteration 8 (Home's briefing card, toward the Main mockup)
 - Picked: the review's second backlog item. Test first: `lib/briefing/today.test.ts` (4) and a Home UI test with a seeded briefing (both failed before).
 - Did: with a briefing ready, Home shows "Your briefing is ready.", a mocha-green "Today's briefing" card (about how many minutes, newsletters, voice and speed, one watermelon Play to `/listen`) and "In today's mix" (each newsletter, about how many minutes). Before the first briefing, Home is unchanged (the three steps). The length is estimated from the words at 165 words a minute. Existing data only; no new feature, no schema change.

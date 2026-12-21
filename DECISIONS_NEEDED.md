@@ -85,3 +85,11 @@ The page also says "This version of Impartly sends no product analytics". That's
 - (c) A waitlist page.
 
 Not built; your call.
+
+## Apply the foreign-key index migration in production? (polish iteration 10, 2026-12-21)
+
+PR #99 adds `supabase/migrations/20261221120000_fk_indexes.sql`: six indexes for the composite foreign keys the Supabase performance advisor flagged. It is additive (no table, column, policy or data change; nothing dropped) and the real-Postgres tests pass with it. I have not applied it to the production project: the repo rules keep production changes to you.
+
+- **To apply:** merge #99, then apply it the way earlier migrations were applied (Supabase CLI `supabase db push`, or the dashboard's SQL editor). The tables are small, so it takes well under a second.
+- **If you'd rather not:** nothing breaks. The cost is slower deletes of feeds, reports and accounts once the tables grow.
+- **Also from the advisor:** one unused index. I left it: dropping an index is a destructive change, and it may simply be unused because there are few users so far.

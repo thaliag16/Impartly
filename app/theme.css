@@ -414,10 +414,13 @@ fieldset.px-field {
   color: var(--mocha-ink);
 }
 
-/* Progress drawn as a pixel waveform: played bars in mocha green, the rest in dune. */
+/* Progress drawn as a pixel waveform: played bars in mocha green, the rest in dune.
+   Thin bars spread across the whole row, so on a wide screen the waveform still spans
+   the player (polish iteration 9; e2e/listen.e2e.ts measures it). */
 .px-wave {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 3px;
   height: 48px;
 }
