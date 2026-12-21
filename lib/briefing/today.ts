@@ -32,3 +32,22 @@ export function briefingAtAGlance(script: BriefingScript, speed: number): Briefi
     newsletters: script.sections.map((section, i) => ({ title: section.title, minutes: Math.max(1, Math.round(perSection[i] / rate)) })),
   };
 }
+
+/** "Ready 7:00 AM" for today's briefing, "Ready Sun 7:00 AM" for an earlier day's, in the
+ *  listener's zone (the mockup's "READY 7:00"); null when the time or zone can't be read. */
+export function readyLabel(deliveryAt: string, timezone: string, now: Date): string | null {
+  const at = new Date(deliveryAt);
+  if (Number.isNaN(at.getTime())) return null;
+  try {
+    const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    // Some ICU versions put a narrow no-break space before AM/PM; keep one plain space.
+    const time = new Intl.DateTimeFormat("en-US", { timeZone: timezone, hour: "numeric", minute: "2-digit", hour12: true })
+      .format(at)
+      .replace(/\s+/g, " ");
+    if (day(at) === day(now)) return `Ready ${time}`;
+    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(at);
+    return `Ready ${weekday} ${time}`;
+  } catch {
+    return null; // an unknown zone
+  }
+}
