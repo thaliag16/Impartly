@@ -398,3 +398,22 @@ Picked: review backlog item 5 (audit finding: "The waveform fills only half the 
 | 4 | Design | 8 | **8** | the last layout gap from the audit is closed; 9 waits on dark mode (proposal awaiting Thalia) and the tab-bar call |
 
 Next: iteration 10, the FK index migration file (review item 6; applying it is Thalia's call), then the fresh-eyes review.
+
+## Iteration 10: indexes for the six composite foreign keys (2026-12-21, PR #99, based on `main`)
+
+Picked: review backlog item 6 (audit: the Supabase performance advisor's six unindexed composite foreign keys). Based on `main`: it touches no stacked file, so it can merge in any order. The log lives here because `QUALITY_LOG.md` isn't on `main` yet.
+
+- **Test first (failed before):** `tests/db/fk-indexes.test.ts`, on real Postgres with every migration applied. It lists each foreign key in `public` and `private` that no index covers (an index whose leading columns are exactly the key's). Before, it found six: `newsletters` (connection_id, user_id) and (feed_id, user_id); `report_feeds` (feed_id, user_id) and (report_id, user_id); `summaries` (newsletter_id, user_id); `summary_usage` (newsletter_id, user_id). These are the same six the advisor reported. A control adds an unindexed key inside a rolled-back transaction and the check catches it.
+- **Did:** `supabase/migrations/20261221120000_fk_indexes.sql`, six `create index if not exists`. Additive only. Not applied to production: that is Thalia's call (DECISIONS_NEEDED.md).
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Foreign keys without a covering index | 6 | 0 |
+
+- **Checks:** typecheck, lint, secret scan pass. Unit and DB tests 1533/1533 (2 new); DB 335/335 on #99's own branch. UI tests not re-run: no app code changed, and they run against a stand-in Supabase that doesn't load migrations.
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 3 | Reliability | 7 | **7** | deletes stay fast as tables grow, once applied; the render wait and real-device checks still cap it |
+| 7 | Security & cost | 8 | **8** | unchanged; the advisor's performance lints are down to the one unused index |

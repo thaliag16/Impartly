@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 10 (foreign-key indexes, PR #99 on main)
+- Picked: review item 6. Test first: `tests/db/fk-indexes.test.ts` lists foreign keys in public and private without an index on their columns (6 before; a control catches a new one).
+- Did: migration `20261221120000_fk_indexes.sql`, six additive `create index if not exists`. After: 0. Not applied to production (DECISIONS_NEEDED.md).
+- Checks: typecheck, lint, secret scan clean; unit and DB 1533/1533.
+
 ### 2026-12-21 polish iteration 9 (waveform spans the player on desktop)
 - Picked: review item 5. Test first: a Listen UI test at 1280 and 375 px wide measures the bars' span (failed on desktop: 59.5% of the row).
 - Did: one CSS line, `justify-content: space-between` on `.px-wave`: the 40 thin bars spread across the row. Desktop 59.5% → 100%; phone unchanged; bars stay at most 6 px; no sideways scroll.
