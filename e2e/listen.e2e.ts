@@ -117,6 +117,19 @@ test("a loading screen covers the player while the audio is prepared, then gets 
   await expect(button(page, "Play")).toBeEnabled();
 });
 
+test("while the briefing renders, the loading screen says roughly how long is left (polish iteration 6)", async ({ page }) => {
+  await seedBriefing(page);
+  await signIn(page, "/");
+  // The stand-in renders three at a time (the render look-ahead), so they finish in bunches
+  // 2 s apart: the estimate waits for 2 s of timed rendering, never a bunch alone.
+  await page.goto("/listen?renderDelayMs=2000");
+  const detail = page.getByTestId("loading-screen").locator(".px-loading-detail");
+  await expect(detail).toHaveText(/^[1-9]\d* of \d+ sentences ready\.$/, { timeout: 15_000 });
+  await expect(detail).toHaveText(/^\d+ of \d+ sentences ready\. (Less than a minute|About a minute) left\.$/, { timeout: 15_000 });
+  await expect(page.getByTestId("loading-screen")).toBeHidden({ timeout: 30_000 });
+  await expect(button(page, "Play")).toBeEnabled();
+});
+
 test("home links to the player, and signed out it goes to sign-in", async ({ page }) => {
   await page.goto("/listen");
   await expect(page).toHaveURL(/\/login\?next=%2Flisten$/);

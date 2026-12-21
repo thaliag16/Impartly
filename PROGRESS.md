@@ -289,6 +289,11 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 6 (time left while rendering)
+- Picked: the fresh-eyes review's first backlog item. Test first: time-left unit tests, a progress-detail test and a Listen UI test (all failed before).
+- Did: an honest estimate of the time left on the loading screen while the first listen of the day renders, in whole minutes, only after 2 s of timed rendering.
+- Checks: unit and DB 1527/1527; UI 101/102 (the known macOS-only keyboard test). Not checked on an iPhone. Details in `QUALITY_LOG.md`.
+
 ### 2026-12-21 polish iteration 5 (text size)
 - Planned play-before-render; not built, because it would reverse run 24's one-file decision. Options are in DECISIONS_NEEDED.md.
 - Picked: type that follows the reader's text size. Test first: `e2e/text-size.e2e.ts` (9 of 9 failed before).
