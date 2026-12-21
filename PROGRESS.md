@@ -289,6 +289,12 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-21 polish iteration 5 (text size)
+- Planned play-before-render; not built, because it would reverse run 24's one-file decision. Options are in DECISIONS_NEEDED.md.
+- Picked: type that follows the reader's text size. Test first: `e2e/text-size.e2e.ts` (9 of 9 failed before).
+- Did: theme type in rem, iPhone Text Size through `-apple-system-body`, long words may break, `/mail` themed.
+- Checks: unit and DB 1517/1517; UI 100/101 (the known macOS-only keyboard test). Not checked on a real iPhone. Details in `QUALITY_LOG.md`.
+
 ### 2026-12-21 polish iteration 4 (privacy page and mic explainer)
 - Picked: privacy page and what Ask does with the mic. Test first: `e2e/privacy.e2e.ts` (4 of 5 failed before).
 - Did: public `/privacy` (7 sections, each claim checked against the code), linked from sign-in and Home; a note under Ask until the mic is allowed; a refused mic says how to allow it. Account deletion is left to Thalia (DECISIONS_NEEDED.md).

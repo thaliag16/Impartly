@@ -213,3 +213,32 @@ Picked: backlog item 9. A launch needs a privacy page, and the first tap on Ask 
 | 8 | Web launch readiness | 6 | **7** | privacy page and mic explainer; account deletion waits on Thalia |
 
 Next: iteration 5, play before the whole briefing is rendered (backlog item 5, the biggest Feel gap), then the fresh-eyes review.
+
+## Iteration 5: text follows the reader's text size (2026-12-21, branch `polish/text-size`, stacked on `polish/privacy`)
+
+**Planned pick, not built: play before the whole render** (backlog item 5, the biggest Feel gap). It would reverse run 24's recorded decision: one file through one `<audio>` element, so iOS keeps playing when locked and never switches source (PROGRESS.md; GOAL.md Phase 2 "plays as one queue"). I wrote it up in DECISIONS_NEEDED.md with four options. My recommendation is an honest time-left estimate now, then play-in-parts behind a setting after a locked-iPhone test.
+
+**Picked instead:** backlog item 7. Every type size was in px, so a reader's larger default text size changed nothing. That's the web equivalent of ignoring Dynamic Type.
+
+- **Test first:** `e2e/text-size.e2e.ts`, 9 screens at 375 px with the root at 200%. Reading text must double, headings must grow, nothing may scroll sideways, and no text may be cut off. **9/9 failed** before: body text stayed 16 px.
+- **Changed:**
+  - `app/theme.css`: all 17 font sizes converted from px to rem (same size at the default 16 px).
+  - On iPhone, `html { font: -apple-system-body }`, so rem follows the Text Size setting. iOS's default is 17 px, so type there is about 6% larger than before. That needs checking on a real device.
+  - Headings, the wordmark and labels may break inside a word. They hyphenate where the browser can; Chromium here breaks without a hyphen ("Newslet / ters"), and Safari hyphenates English.
+  - `/mail` text and its connection list now use the theme (`px-body`, `px-note`, `px-list`), and Disconnect is a themed button. Its paragraphs were the last unstyled text.
+  - `lib/ui/theme.test.ts`: the large-text contrast rule now reads rem as px at the default root, with a control. Any other unit fails rather than passing unread.
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Screens whose reading text follows a 200% text size | 0/9 | 9/9 |
+  | Screens with sideways scroll at 200% (375 px wide), after the rem change | 5 (`/`, `/login`, `/newsletters`, `/settings/listening`, `/mail`) | 0 |
+
+  At 100%, sizes are identical; every earlier look and axe test passes.
+- **Checks:** typecheck, lint and secret scan pass. Unit and DB tests: 1517/1517. UI tests: **100/101**; the one failure is the known macOS-only keyboard test.
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 1 | Feel | 7 | 7 | first-render wait unchanged, now a decision for Thalia |
+| 4 | Design | 7 | **7** | /mail now themed; long headings break inside words at 200% |
+| 5 | Accessibility | 8 | **9** | text resizes to 200% on all 9 screens with no loss (1.4.4, 1.4.10); axe 0; 44 px targets |
