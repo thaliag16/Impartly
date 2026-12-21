@@ -20,25 +20,38 @@ export default async function LoginPage({
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const next = safeNextPath(one(params.next));
   const error = ERRORS[one(params.error) ?? ""];
+  // The first screen anyone sees, so it wears the pixel system like the rest (polish
+  // iteration 2): the wordmark, themed fields, and Sign in as the one watermelon action.
   return (
-    <main style={{ maxWidth: 420, margin: "0 auto", padding: "48px 20px" }}>
-      <h1 style={{ fontSize: 28, margin: "0 0 16px" }}>Sign in to Impartly</h1>
+    <main className="px-page">
+      <header className="px-header">
+        <span className="px-wordmark">impartly</span>
+      </header>
+      <div className="px-field">
+        <span className="px-label px-muted">Welcome back</span>
+        <h1 className="px-h1">Sign in to Impartly</h1>
+        <p className="px-body">Your newsletters, read to you.</p>
+      </div>
       {error ? (
-        <p role="alert" data-testid="login-error">
+        <p className="px-alert" role="alert" data-testid="login-error">
           {error}
         </p>
       ) : null}
-      <form method="post" action="/auth/sign-in" style={{ display: "grid", gap: 12 }}>
+      <form method="post" action="/auth/sign-in" className="px-card px-field">
         <input type="hidden" name="next" value={next} />
-        <label style={{ display: "grid", gap: 4 }}>
-          Email
-          <input name="email" type="email" autoComplete="email" required style={{ minHeight: 44 }} />
-        </label>
-        <label style={{ display: "grid", gap: 4 }}>
-          Password
-          <input name="password" type="password" autoComplete="current-password" required style={{ minHeight: 44 }} />
-        </label>
-        <button type="submit" style={{ minHeight: 44 }}>
+        <div className="px-field">
+          <label htmlFor="login-email" className="px-label">
+            Email
+          </label>
+          <input id="login-email" className="px-input" name="email" type="email" autoComplete="email" required />
+        </div>
+        <div className="px-field">
+          <label htmlFor="login-password" className="px-label">
+            Password
+          </label>
+          <input id="login-password" className="px-input" name="password" type="password" autoComplete="current-password" required />
+        </div>
+        <button type="submit" className="px-btn px-btn-primary">
           Sign in
         </button>
       </form>
