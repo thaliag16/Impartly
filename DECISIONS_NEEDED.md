@@ -74,3 +74,14 @@ The page also says "This version of Impartly sends no product analytics". That's
 - **(d) Keep it as is.**
 
 **My recommendation:** (c) now, since it's cheap and in scope. Then (a) behind a setting, once you've tried a locked iPhone. I haven't built any of these yet.
+
+## How do new people get an account? (fresh-eyes review, 2026-12-21)
+
+`/login` only signs in. Accounts are created by hand in the Supabase project, and GOAL.md and the README never mention sign-up. That works for you and testers, but not for a public launch.
+
+**Options:**
+- (a) Open sign-up with email confirmation (Supabase Auth). Leaked-password protection is still off; see above.
+- (b) Invite-only: you add people, and sign-in stays as it is.
+- (c) A waitlist page.
+
+Not built; your call.

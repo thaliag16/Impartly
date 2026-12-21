@@ -242,3 +242,53 @@ Next: iteration 5, play before the whole briefing is rendered (backlog item 5, t
 | 1 | Feel | 7 | 7 | first-render wait unchanged, now a decision for Thalia |
 | 4 | Design | 7 | **7** | /mail now themed; long headings break inside words at 200% |
 | 5 | Accessibility | 8 | **9** | text resizes to 200% on all 9 screens with no loss (1.4.4, 1.4.10); axe 0; 44 px targets |
+
+## Fresh-eyes review after iteration 5 (2026-12-21)
+
+I read the app as a stranger would, from the sign-in screen to a spoken answer, and re-read iterations 1–5. Here are the ten harshest critiques, each with its evidence and where it goes.
+
+1. **The first listen of the day is still a long wait.** An uncached 10-minute briefing renders for about 16 minutes on iPhone before Play appears. Nothing polished so far changes that, and it's the first impression that matters most. → DECISIONS_NEEDED (play early); meanwhile **backlog: an honest time-left estimate on the loading screen** (option c, in scope).
+2. **A stranger cannot get in.** `/login` has no sign-up, and accounts are created by hand in Supabase. GOAL.md and the README never mention sign-up, so for a public launch this is a product decision, not polish. → **DECISIONS_NEEDED (new): sign-up or invite-only.**
+3. **No account deletion.** It's already logged in DECISIONS_NEEDED; app stores and privacy law expect it before launch.
+4. **None of the launch work is proven on an iPhone.** That includes Add to Home Screen, the standalone status bar, the 17 px iOS text base, Safari hyphenation, the offline screen inside an installed app, and the mic note's first prompt. Every UI test runs in desktop Chromium. → LAUNCH_READINESS checklist for Thalia.
+5. **Six stacked PRs (#89–#94).** Each must merge in order with a base change, and a conflict low in the stack ripples up. → From iteration 6, base new branches on `main` when they don't touch earlier files, and say so in each PR.
+6. **Home still isn't the mockup.** There's no "Today" briefing card, no "In today's mix", and a flat nav of five buttons where the mockup has a tab bar. Design is capped at 7 until it's closer. → **backlog: Home's briefing card** (the mockup's Main artboard; existing data only, no new feature).
+7. **Headline words break mid-word at large text sizes** in Chromium ("Newslet / ters") with no hyphen. It's legible and allowed, but ugly on Android. → **backlog (low):** headings could scale a little less than body text at very large sizes, as iOS large titles do.
+8. **The voice loop is unmeasured on the real model.** Scored 4 at audit and still unverified: the < 2 s / < 5 s answer target needs `answer-latency.yml`, which costs money. → Listed for Thalia; stays blocked by "stand-ins only".
+9. **Test helpers are copied, not shared.** The same seed-a-briefing code appears in 10 UI test files; the three this loop added made it worse. A fake-API change means 10 edits. → **backlog: one `e2e/seed.ts`** (test-only refactor, no behaviour change).
+10. **Privacy claims can drift.** Only the analytics claim is test-guarded; "the recording never leaves your device" and "does not keep your questions" rely on comments. → **backlog: guard the voice claim.** For example, a unit test that `/api/answer` takes text only and that player-view never sends recorded samples.
+
+### Backlog after the review (ranked)
+
+| # | Item | Bar item |
+| --- | --- | --- |
+| 1 | Time-left estimate on the loading screen | Feel |
+| 2 | Home briefing card toward the mockup | Design |
+| 3 | Guard the privacy voice and question claims with tests | Security |
+| 4 | Shared `e2e/seed.ts` | Reliability |
+| 5 | Waveform width on desktop | Design |
+| 6 | FK index migration (file only; applying it is Thalia's call) | Reliability |
+| 7 | Headings scale less at very large text | Design |
+
+**Blocked on Thalia:**
+- dark mode (approval);
+- play early (DECISIONS_NEEDED);
+- sign-up;
+- account deletion;
+- real-model latency and eval runs;
+- every iPhone check.
+
+**Scores now:**
+
+| Item | Score |
+| --- | --- |
+| Feel | 7 |
+| Voice | 4 |
+| Reliability | 7 |
+| Design | 7 |
+| Accessibility | 9 |
+| Summaries | 8 |
+| Security & cost | 8 |
+| Launch readiness | 7 |
+
+Accessibility is the only item at ≥9. Voice and Summaries can't move without paid runs, which Thalia has held back ("stand-ins only"), and Feel can't reach 9 without a decision on play early.
