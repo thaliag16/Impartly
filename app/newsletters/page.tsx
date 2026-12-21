@@ -4,6 +4,7 @@
 // actions in ./actions.ts.
 
 import Link from "next/link";
+import { SiteNav } from "../ui/site-nav";
 import { redirect } from "next/navigation";
 import { catalogPicks } from "../../lib/feeds/picker";
 import { FREE_FEED_LIMIT } from "../../lib/feeds/types";
@@ -38,19 +39,6 @@ export default async function NewslettersPage() {
         <Link href="/" className="px-wordmark">
           impartly
         </Link>
-        <nav aria-label="Pages" className="px-row">
-          <Link href="/reports" className="px-btn px-btn-quiet">
-            Reports
-          </Link>
-          <Link href="/settings" className="px-btn px-btn-quiet">
-            Delivery time
-          </Link>
-          <form method="post" action="/auth/sign-out">
-            <button type="submit" className="px-btn px-btn-quiet">
-              Sign out
-            </button>
-          </form>
-        </nav>
       </header>
       <div className="px-field">
         <span className="px-label px-muted">Pick what you hear</span>
@@ -68,6 +56,7 @@ export default async function NewslettersPage() {
         catalog={catalogPicks(loadCatalog())}
         actions={{ preview: previewAction, add: addAction, setIncluded: setIncludedAction, remove: removeAction }}
       />
+      <SiteNav current="Newsletters" />
     </main>
   );
 }

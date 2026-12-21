@@ -2,6 +2,7 @@
 // disconnect. Read as the signed-in user under RLS; the token column is not readable.
 
 import Link from "next/link";
+import { SiteNav } from "../ui/site-nav";
 import { redirect } from "next/navigation";
 import { createComponentClient, getComponentUser } from "../../lib/supabase/server";
 
@@ -52,7 +53,6 @@ export default async function MailPage({
 
   return (
     <main className="px-page">
-      {/* A way home (polish iteration 1: no screen is a dead end). */}
       <header className="px-header">
         <Link href="/" className="px-wordmark">
           impartly
@@ -96,11 +96,7 @@ export default async function MailPage({
           {connections.some((c) => c.provider === "gmail") ? "Reconnect Gmail" : "Connect Gmail"} (read-only)
         </a>
       </p>
-      <form method="post" action="/auth/sign-out">
-        <button type="submit" className="px-btn px-btn-quiet">
-          Sign out
-        </button>
-      </form>
+      <SiteNav />
     </main>
   );
 }

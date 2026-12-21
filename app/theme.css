@@ -656,3 +656,15 @@ fieldset.px-field {
   width: 28px;
   height: 32px;
 }
+
+/* The page links at the foot of every inner screen (app/ui/site-nav.tsx): set apart from
+   the page above by a dashed rule; the current page is filled in ink. */
+.px-site-foot {
+  border-top: 2px dashed var(--dune);
+  padding-top: 20px;
+}
+
+.px-btn[aria-current="page"] {
+  background: var(--mocha-ink);
+  color: var(--sand);
+}

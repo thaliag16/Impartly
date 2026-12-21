@@ -4,6 +4,7 @@
 // (./listening), so each screen keeps one watermelon action.
 
 import Link from "next/link";
+import { SiteNav } from "../ui/site-nav";
 import { redirect } from "next/navigation";
 import { timezoneOptions } from "../../lib/schedule/delivery";
 import { loadDeliverySettings } from "../../lib/schedule/settings";
@@ -28,19 +29,6 @@ export default async function SettingsPage() {
         <Link href="/" className="px-wordmark">
           impartly
         </Link>
-        <nav aria-label="Pages" className="px-row">
-          <Link href="/newsletters" className="px-btn px-btn-quiet">
-            Newsletters
-          </Link>
-          <Link href="/reports" className="px-btn px-btn-quiet">
-            Reports
-          </Link>
-          <form method="post" action="/auth/sign-out">
-            <button type="submit" className="px-btn px-btn-quiet">
-              Sign out
-            </button>
-          </form>
-        </nav>
       </header>
       <div className="px-field">
         <span className="px-label px-muted">When you listen</span>
@@ -72,6 +60,7 @@ export default async function SettingsPage() {
           </Link>
         </div>
       </section>
+      <SiteNav current="Delivery time" />
     </main>
   );
 }
