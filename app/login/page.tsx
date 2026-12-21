@@ -1,6 +1,7 @@
 // Sign in with the email and password of a user created in the Supabase project.
 // The form posts to /auth/sign-in (server-side); nothing here runs Supabase in the browser.
 
+import Link from "next/link";
 import { safeNextPath } from "../../lib/auth/access";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,9 @@ export default async function LoginPage({
           Sign in
         </button>
       </form>
+      <p className="px-note">
+        <Link href="/privacy">Privacy</Link>: what Impartly keeps and sends.
+      </p>
     </main>
   );
 }

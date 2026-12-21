@@ -45,3 +45,18 @@ This is already flagged in PROGRESS.md, and the theme test allows it only as lar
 (the 20 px bold primary button). It stays within WCAG for that size. A slightly deeper
 watermelon would let ink pass 4.5:1 at any size. That's a palette change, so it's yours.
 **Meanwhile:** unchanged.
+
+## Deleting an account from the app (polish iteration 4, 2026-12-21)
+
+The new privacy page (`/privacy`) has to say how to delete an account. There is no way to do it in the app today. Every table cascades from `auth.users`, so deleting the user removes everything, but nothing in the UI triggers that. The page says, truthfully: "Deleting your account from inside the app is not available yet. Until it is, ask whoever runs your Impartly to delete it."
+
+I did not build a delete flow. It is a new feature that destroys data, and the mission keeps destructive changes for you to decide.
+
+**Your call:**
+- (a) Add a "Delete my account" button in Settings: confirm, then a server route deletes the user with the service key. I'd recommend this before a public launch; app stores and most privacy laws expect it.
+- (b) Leave it, and add a contact address to the page.
+- (c) Leave it as it is.
+
+The page links to GitHub issues for questions, since there's no contact address in the repo. Tell me if you want an email address there instead.
+
+The page also says "This version of Impartly sends no product analytics". That's true now: nothing calls `lib/analytics`. `lib/ui/privacy.test.ts` fails if something starts calling it before the page is updated, which would happen if PR #87 (analytics route) merges first.

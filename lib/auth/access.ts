@@ -6,7 +6,7 @@
 
 // Polish iteration 3: the web app manifest, the home-screen icons, the service worker and
 // the offline screen are public too. The installer fetches them signed out, and none of
-// them holds user data.
+// them holds user data. Iteration 4 adds the privacy page, which sign-in links to.
 const PUBLIC_PATHS = new Set([
   "/login",
   "/auth/sign-in",
@@ -15,6 +15,7 @@ const PUBLIC_PATHS = new Set([
   "/apple-icon",
   "/sw.js",
   "/offline",
+  "/privacy",
 ]);
 
 export function isPublicPath(pathname: string): boolean {
