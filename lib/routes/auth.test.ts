@@ -145,10 +145,10 @@ describe("access rules", () => {
   });
 
   it("the install and offline files are public, and nothing that only looks like them (polish iteration 3)", () => {
-    for (const p of ["/manifest.webmanifest", "/apple-icon", "/icon/192", "/icon/512", "/sw.js", "/offline"]) {
+    for (const p of ["/manifest.webmanifest", "/apple-icon", "/icon/192", "/icon/512", "/sw.js", "/offline", "/privacy"]) {
       expect(isPublicPath(p), p).toBe(true);
     }
-    for (const p of ["/icon", "/icon/", "/icon/192/x", "/icon/abc", "/offline/x", "/sw.js/x", "/manifest.json", "/apple-icon/x"]) {
+    for (const p of ["/icon", "/icon/", "/icon/192/x", "/icon/abc", "/offline/x", "/sw.js/x", "/manifest.json", "/apple-icon/x", "/privacy/x"]) {
       expect(isPublicPath(p), p).toBe(false);
     }
   });

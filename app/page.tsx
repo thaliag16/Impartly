@@ -115,6 +115,9 @@ export default async function Home() {
           Mail connection
         </Link>
       </nav>
+      <p className="px-note">
+        <Link href="/privacy">Privacy</Link>: what Impartly keeps and sends.
+      </p>
     </main>
   );
 }
