@@ -483,3 +483,30 @@ Picked: review 2's backlog item 1, a regression I introduced in iteration 5. `hy
 | 4 | Design | 8 | **8** | the regression is gone and now guarded; dark mode and the navigation set remain |
 
 Next: iteration 12, Delivery time's two 7:00s before saving (review 2, backlog item 2).
+
+## Iterations 12–17: the rest of review 2's backlog, in one batch (2026-12-21, stacked on #100)
+
+Thalia: "can we speed up this iteration process and just run everything". From here: one branch and one PR, still a failing test first and one commit per fix, targeted tests after each, the full suite once at the end.
+
+| # | Fix (commit) | Test first (failed before) | Before → after |
+| --- | --- | --- | --- |
+| 12 | Delivery time names one zone per time before the first save: "Tue 7:00 AM UTC" and "7:00 AM UTC (11:00 PM in Los Angeles). Pick your time below, then Save." | `e2e/settings.e2e.ts` first-visit test | times with no zone or the wrong one: 2 → 0 |
+| 13 | One shared set of page links at the foot of Newsletters, Delivery time, Listening, Reports and Mail (`app/ui/site-nav.tsx`): Home, Listen, Newsletters, Reports, Delivery time, the current one filled; Sign out after them. Headers keep only the wordmark. | `e2e/nav.e2e.ts` (5) | different link sets across the 5 screens: 5 → 1; Sign out above the page heading: 3 screens → 0; Mail had no page links |
+| 14 | Newsletters: domains and check status in DM Sans as written, not uppercase Silkscreen; notes break a word only when it can't fit | `e2e/newsletters.e2e.ts` | domain font: Silkscreen uppercase → DM Sans |
+| 15 | Mail says what connecting Gmail does before the button: optional, picks up newsletters in the inbox, read-only, never sends/deletes/changes, disconnect any time, link to `/privacy#mail` | `e2e/privacy.e2e.ts` | explanation: none → five claims, same as /privacy |
+| 16 | Home's briefing card says when it was ready: "Ready 7:00 AM" today, "Ready Sun 7:00 AM" for an earlier day, in the listener's zone (`readyLabel`, `lib/briefing/today.ts`) | `lib/briefing/today.test.ts` (4) and `e2e/home.e2e.ts` | ready time on Home: absent → shown |
+| 17 | Reports with no report yet (a new account gets one only when its first newsletter is picked: `private.ensure_report`) says so and offers one watermelon "Pick newsletters" | `e2e/reports.e2e.ts` | actions on an empty Reports: 0 → 1 |
+| 18 | The page heading grows less than body text at very large text: `min(2.5rem, 1.25rem + 6vw)`, unchanged (40 px) at the normal size | `e2e/text-size.e2e.ts` | at 200% on a 375 px phone: 2× → 1.56×; Home's heading 420 → 263 px tall |
+
+Finding on the way: item 17 is not only stand-in data, as review 2 guessed. In production too, a new account has no report until its first newsletter, so the empty Reports page was a real dead end for new users.
+
+- **Checks (end of batch):** typecheck, lint, secret scan pass. Unit and DB 1535/1535. UI 123/124 (14 new; the one failure is the known macOS-only keyboard test, green on Linux CI).
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 1 | Feel | 7 | **8** | consistent navigation, no contradictory times, Home says what's ready and when; 9 needs play-early (Thalia) |
+| 4 | Design | 8 | **8** | review 2's design items closed; 9 needs dark mode and the tab-bar call (Thalia) |
+| 5 | Accessibility | 9 | **9** | large text now keeps headings in proportion |
+| 8 | Ship-readiness | 7 | **7** | no dead ends for new users; sign-up and account deletion are Thalia's calls |
+
+The backlog that can be done without Thalia is now empty. Next: LAUNCH_READINESS.md.
