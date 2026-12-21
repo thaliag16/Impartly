@@ -1,7 +1,8 @@
 // What the loading screen says at each stage (app/ui/loading-screen.tsx draws it).
 //
 //   * model:  the Kokoro voice model is loading (download percent when the worker reports it).
-//   * audio:  the briefing's sentences are being rendered (done of total).
+//   * audio:  the briefing's sentences are being rendered (done of total), with the time
+//             left once there is an honest estimate (./time-left.ts, polish iteration 6).
 //   * answer: a spoken question is being answered. On the first question the listening
 //             (speech-to-text) model may still be downloading; transcribing then carries
 //             its percent (run 50).
@@ -10,11 +11,13 @@
 // the answer steps have none (except that download), so the screen shows an open-ended
 // animation instead.
 
+import { timeLeftText } from "./time-left";
+
 export type AnswerStep = "transcribing" | "searching" | "speaking";
 
 export type LoadingStage =
   | { kind: "model"; percent?: number }
-  | { kind: "audio"; done: number; total: number }
+  | { kind: "audio"; done: number; total: number; secondsLeft?: number | null }
   | { kind: "answer"; step: AnswerStep; percent?: number };
 
 export interface LoadingCopy {
@@ -55,7 +58,9 @@ export function loadingCopy(stage: LoadingStage): LoadingCopy {
       return {
         label: "Audio",
         title: "Recording your briefing",
-        detail: `${stage.done} of ${stage.total} sentence${stage.total === 1 ? "" : "s"} ready.`,
+        detail: [`${stage.done} of ${stage.total} sentence${stage.total === 1 ? "" : "s"} ready.`, timeLeftText(stage.secondsLeft ?? null)]
+          .filter(Boolean)
+          .join(" "),
         percent: stage.total > 0 ? clampPercent((stage.done / stage.total) * 100) : null,
       };
     case "answer": {

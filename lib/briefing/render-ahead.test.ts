@@ -123,6 +123,25 @@ describe("renderAhead", () => {
     expect(seen.map(([d]) => d)).toEqual(script.sentences.map((_, i) => i + 1));
   });
 
+  it("says which sentence finished and whether it was rendered or cached (polish iteration 6: the time-left estimate)", async () => {
+    const store = memoryClipStore();
+    // Render the first two sentences only, so the next run finds them cached.
+    const firstTwo = { ...script, sentences: script.sentences.slice(0, 2) };
+    await renderAhead(firstTwo, { voice: "af_heart", speed: 1, store, render: fakeRenderer().render, subtle });
+    const seen: { index: number; rendered: boolean }[] = [];
+    await renderAhead(script, {
+      voice: "af_heart",
+      speed: 1,
+      store,
+      render: fakeRenderer().render,
+      subtle,
+      onProgress: (_done, _total, finished) => seen.push(finished),
+    });
+    expect(seen.map((f) => f.index).sort((a, b) => a - b)).toEqual(script.sentences.map((_, i) => i));
+    expect(seen.filter((f) => !f.rendered).map((f) => f.index)).toEqual([0, 1]);
+    expect(seen.filter((f) => f.rendered)).toHaveLength(script.sentences.length - 2);
+  });
+
   it("stops when aborted, keeping the clips already rendered", async () => {
     const store = memoryClipStore();
     const controller = new AbortController();

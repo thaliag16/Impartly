@@ -35,6 +35,13 @@ describe("loadingCopy: what the loading screen says at each stage", () => {
     expect(loadingCopy({ kind: "answer", step: "searching", percent: 50 }).percent).toBeNull();
   });
 
+  it("the briefing's audio adds the time left once there is an estimate (polish iteration 6)", () => {
+    expect(loadingCopy({ kind: "audio", done: 3, total: 12, secondsLeft: 150 }).detail).toBe(
+      "3 of 12 sentences ready. About 3 minutes left.",
+    );
+    expect(loadingCopy({ kind: "audio", done: 3, total: 12, secondsLeft: null }).detail).toBe("3 of 12 sentences ready.");
+  });
+
   it("the briefing's audio: sentences done of total, as a percent", () => {
     expect(loadingCopy({ kind: "audio", done: 3, total: 12 })).toEqual({
       label: "Audio",

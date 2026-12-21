@@ -292,3 +292,58 @@ I read the app as a stranger would, from the sign-in screen to a spoken answer, 
 | Launch readiness | 7 |
 
 Accessibility is the only item at ≥9. Voice and Summaries can't move without paid runs, which Thalia has held back ("stand-ins only"), and Feel can't reach 9 without a decision on play early.
+
+## Iteration 6: time left while the briefing renders (2026-12-21, branch `polish/time-left`, stacked on `polish/text-size`)
+
+Picked: the review's top backlog item. The first listen of the day still renders everything before Play (up to about 16 minutes on iPhone; starting early is Thalia's decision). Until she decides, the wait should at least be honest. The loading screen said only "12 of 80 sentences ready", which doesn't tell a listener whether to wait or come back.
+
+- **Test first:**
+  - `lib/ui/time-left.test.ts` (8 tests) and a wording test in `loading.test.ts`. Both failed: the module was missing and the copy had no time left.
+  - `render-ahead.test.ts`: progress must say which sentence finished and whether it was cached. Failed.
+  - UI test in `listen.e2e.ts` (slowed stand-in renderer). Failed without the Listen wiring.
+- **Changed:**
+  - `lib/ui/time-left.ts`: characters per second of real rendering.
+    - Cached sentences count as done, never as speed.
+    - The first render, which carries the model's warm-up, isn't timed.
+    - No estimate until three sentences have rendered over at least 2 s.
+    - Shown in whole minutes ("About 14 minutes left.", "Less than a minute left.").
+  - `prepareClips`'s `onProgress` now reports the finished sentence's index and whether it was rendered.
+  - Listen feeds the estimate to the loading screen.
+- **Caught by the UI test:** the first version gave an estimate after renders that finished in a bunch, milliseconds apart (the look-ahead keeps three in flight). That would have promised "less than a minute" from no real timing. Fixed with the 2-second floor, and a unit test now pins it.
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Loading screen during a first render gives an honest time left | no | yes, after the first ~3 timed sentences |
+
+  It's checked with the stand-in renderer only. On iPhone, the estimate's accuracy depends on how steady Kokoro's speed is, which isn't measured here.
+- **Checks:** typecheck, lint and secret scan pass. Unit and DB tests: 1527/1527 (10 new). UI tests: **101/102**; the one failure is the known macOS-only keyboard test.
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 1 | Feel | 7 | **7** | the wait is honest now, but it's still the wait; 9 needs the play-early decision |
+| 3 | Reliability | 7 | **7** | an estimate never shows from too little timing (unit-pinned) |
+
+Next: iteration 7, the privacy claims guarded by tests (review item 10), based on `main` where possible.
+
+## Iteration 7: the voice and question privacy promises, under test (2026-12-21, PR #96, based on `main`)
+
+Picked: review item 10. `/privacy` promises "the recording never leaves your device" and "Impartly does not keep your questions or the answers", but only the analytics claim was test-guarded. As the review proposed, this PR is based on `main`: it touches no file the stack changes, so it can merge in any order. This log entry lives here because `QUALITY_LOG.md` isn't on `main` yet.
+
+- **Tests:**
+  - `lib/routes/answer-privacy.test.ts`: the answer route hands the question only to the answerer, never to the newsletter read, the daily count or a log line, and the answer never reaches them either. The real answer steps only read; their one write is `answer_take(p_user_id, p_cap)`.
+  - `e2e/voice-privacy.e2e.ts`: a real Ask with a scripted voice, recording every request, beacon and socket. Nothing audio-like leaves (type, WAV header, or a body over 4 KB), no socket opens, and the one `/api/answer` request is JSON with exactly `question` and `newsletterId`.
+  - `e2e/seed.ts`: the shared seeding helper (review item 9, started).
+- **Proved to bite:** these guard behaviour that was already correct, so each needed a check that it can fail. Adding `console.info(question)` to the route fails the unit test. A control test shows the UI check catches a WAV upload.
+- **Found:** nothing. The app keeps both promises.
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Privacy-page claims guarded by a test | 1 of 7 sections (analytics) | 3 (analytics, voice, questions) |
+
+- **Checks on #96's branch:** unit and DB tests 1512/1512; UI tests 67/68 (the known macOS-only keyboard test).
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 7 | Security & cost | 8 | **8** | the privacy promises that matter most are now enforced. Still open: leaked-password protection is off (Thalia), and the Gmail OAuth routes have no rate limit (low risk) |
