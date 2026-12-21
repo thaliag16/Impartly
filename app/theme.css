@@ -51,17 +51,17 @@ body {
 }
 
 /* At a large text size a single heading word can be wider than a phone ("newsletters," at
-   200% is 534 px on a 375 px screen): hyphenate it, and break it only if it still does not
-   fit, so nothing scrolls sideways (WCAG 1.4.10; e2e/text-size.e2e.ts). Labels too: a
-   newsletter's domain ("newsletter.strictlyvc.com") has no space to wrap at. */
+   200% is 534 px on a 375 px screen): break it only if it does not fit on a line of its
+   own, so nothing scrolls sideways (WCAG 1.4.10; e2e/text-size.e2e.ts). Labels too: a
+   newsletter's domain ("newsletter.strictlyvc.com") has no space to wrap at. No automatic
+   hyphenation: browsers hyphenate words that would fit whole on the next line, which broke
+   "newslet-ters" on Home at the normal size (polish iteration 11). */
 .px-page h1,
 .px-page h2,
 .px-wordmark,
 .px-loading-title,
 .px-label {
   overflow-wrap: anywhere;
-  -webkit-hyphens: auto;
-  hyphens: auto;
 }
 
 /* Square corners everywhere in the themed UI. */

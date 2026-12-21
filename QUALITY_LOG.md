@@ -462,3 +462,24 @@ Blocked on Thalia: play early (1), the tab bar (3, beyond a consistent link set)
 | 8 | Ship-readiness | 7 | sign-up and account deletion decisions; Mail copy |
 
 Next: iteration 11, backlog item 1 (heading hyphenation).
+
+## Iteration 11: headings stop breaking words that fit (2026-12-21, stacked on #98)
+
+Picked: review 2's backlog item 1, a regression I introduced in iteration 5. `hyphens: auto` was there so a long heading word wraps at 200% text, but browsers hyphenate any long word near a line end, even one that fits whole on the next line. On a phone Home read "Your newslet- / ters, read to / you."
+
+- **Test first (failed before):** `e2e/text-size.e2e.ts` "at normal text: no heading or label breaks a word", for all nine screens plus Home before any newsletter is picked, at 375 px. For each word in every `h1`, `h2`, wordmark and label, it measures the word's rendered line boxes; a word on two lines is a split. Before: "newsletters," (Home) and "connect" (Privacy).
+- **Did:** removed `hyphens: auto` from the rule in `app/theme.css`, keeping `overflow-wrap: anywhere`. That breaks a word only when it can't fit on a line of its own, which only happens at very large text.
+- **Metric:**
+
+  | Check | Before | After |
+  | --- | --- | --- |
+  | Words split across lines in headings and labels, normal text, 375 px, 10 screens | 2 | 0 |
+  | Screens that scroll sideways at 200% text | 0 | 0 |
+
+- **Checks:** typecheck, lint pass. Unit and DB 1531/1531. UI 114/115 (10 new; the one failure is the known macOS-only keyboard test).
+
+| # | Item | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| 4 | Design | 8 | **8** | the regression is gone and now guarded; dark mode and the navigation set remain |
+
+Next: iteration 12, Delivery time's two 7:00s before saving (review 2, backlog item 2).
