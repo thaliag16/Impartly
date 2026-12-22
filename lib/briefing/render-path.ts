@@ -43,8 +43,16 @@ export async function hasGpuAdapter(gpu: GpuLike | null | undefined, timeoutMs =
   }
 }
 
-export async function chooseRenderPath(env: { gpu?: GpuLike | null; crossOriginIsolated: boolean; timeoutMs?: number }): Promise<RenderPath> {
-  if (await hasGpuAdapter(env.gpu, env.timeoutMs)) return "webgpu";
+/** `mobile`: a phone or tablet (deviceClassHint). Its tab is killed when the full-precision
+ *  model loads for the graphics chip, and a killed tab can't fall back, so it goes straight
+ *  to the 8-bit model on WASM (iPhone, 2026-12-21: "A problem repeatedly occurred"). */
+export async function chooseRenderPath(env: {
+  gpu?: GpuLike | null;
+  crossOriginIsolated: boolean;
+  mobile?: boolean;
+  timeoutMs?: number;
+}): Promise<RenderPath> {
+  if (!env.mobile && (await hasGpuAdapter(env.gpu, env.timeoutMs))) return "webgpu";
   return env.crossOriginIsolated ? "wasm-4" : "wasm-1";
 }
 

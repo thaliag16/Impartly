@@ -41,6 +41,21 @@ describe("hasGpuAdapter", () => {
 });
 
 describe("chooseRenderPath", () => {
+  // A phone's tab is killed when the full-precision model loads for the graphics chip
+  // ("A problem repeatedly occurred" on iPhone, 2026-12-21; no phone row in render_log),
+  // and a killed tab can't fall back. Phones and tablets go straight to the 8-bit model.
+  it("on a phone or tablet, never the graphics chip, even with an adapter", async () => {
+    let asked = false;
+    const gpu = gpuWith(async () => ((asked = true), adapter));
+    expect(await chooseRenderPath({ gpu, crossOriginIsolated: false, mobile: true })).toBe("wasm-1");
+    expect(await chooseRenderPath({ gpu, crossOriginIsolated: true, mobile: true })).toBe("wasm-4");
+    expect(asked, "does not even ask for an adapter").toBe(false);
+  });
+
+  it("on a desktop, still the graphics chip when there is an adapter", async () => {
+    expect(await chooseRenderPath({ gpu: gpuWith(async () => adapter), crossOriginIsolated: false, mobile: false })).toBe("webgpu");
+  });
+
   it("prefers the graphics chip when there is an adapter", async () => {
     expect(await chooseRenderPath({ gpu: gpuWith(async () => adapter), crossOriginIsolated: true })).toBe("webgpu");
     expect(await chooseRenderPath({ gpu: gpuWith(async () => adapter), crossOriginIsolated: false })).toBe("webgpu");
