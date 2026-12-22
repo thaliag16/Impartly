@@ -102,7 +102,9 @@ function lazyKokoroRender(options: {
   return lazyRender(async () => {
     const isolated = self.crossOriginIsolated === true;
     const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
-    const first = await chooseRenderPath({ gpu, crossOriginIsolated: isolated });
+    // Phones and tablets skip the graphics chip: its full-precision model crashes the tab.
+    const mobile = deviceClassHint(navigator as Parameters<typeof deviceClassHint>[0] & Navigator) === "mobile";
+    const first = await chooseRenderPath({ gpu, crossOriginIsolated: isolated, mobile });
     const ready = await prepareRenderer({
       paths: fallbackPaths(first, isolated),
       create: (path) => {
