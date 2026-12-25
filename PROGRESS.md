@@ -289,6 +289,12 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 - **Earlier session-lead calls:** Playwright on system Chrome locally and its own browser in CI; the summary eval deferred to Phase 1; a free GitHub Actions workflow (done, run 3). The private-repo CI-minutes questions are moot (the repository is public).
 
 ## Log
+### 2026-12-24 README status (docs only)
+- Picked: Thalia asked to fix the README. It still said "This is Phase 0 ... Nothing here runs yet".
+- Did: the status block now says what works, what is built but unproven (iPhone listening, voice questions with the real models) and what is not built. The intro says newsletters come from public feeds and archives, not the inbox. The self-hosting list says Gmail is optional and Outlook is not built. No code, so no new test.
+- Checks: secret scan clean; the rest runs in CI on the pull request.
+- Question for Thalia: Contributing still says pull requests are welcome "once Phase 1 lands". Phase 1 is paused, not passed. Open them now?
+
 ### 2026-12-21 polish iterations 12–18 (review 2's backlog, one batch)
 - Thalia asked to speed up: one PR for the rest of the backlog, a test first and a commit per fix.
 - Did: Delivery time names one zone per time before saving; one shared page-link foot on the five inner screens with Sign out last; domains in DM Sans; Mail explains Gmail before asking; Home's card says when it was ready; Reports has an empty state (new accounts have no report until their first newsletter); page headings grow 1.56× instead of 2× at 200% on a phone.
