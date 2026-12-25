@@ -4,13 +4,21 @@
 
 **Your newsletters, summarized and read to you. Interrupt whenever you have a question.**
 
-You subscribe to more newsletters than you will ever read. Impartly pulls them out of your
-inbox on a schedule you set, boils each one down, and reads you the briefing while you walk,
-commute or make coffee. When something catches your ear, you ask about it. Impartly answers
-from the newsletters and the web, then picks the briefing back up where it left off.
+You subscribe to more newsletters than you will ever read. Impartly pulls new issues from
+their public feeds and web archives on a schedule you set, boils each one down, and reads you
+the briefing while you walk, commute or make coffee. When something catches your ear, you ask
+about it. Impartly answers from the newsletters and the web, then picks the briefing back up
+where it left off.
 
-> **Status: early days.** This is Phase 0, the audio spike. Nothing here runs yet. This page
-> describes where the project is going, and the roadmap below shows how it gets there.
+> **Status: early, and partly working.** Impartly is a web app, in Phase 3 of the roadmap below.
+>
+> - **Works today:** picking newsletters, pulling and summarizing them on a schedule, and
+>   listening to the briefing in a desktop browser.
+> - **Built, not yet confirmed on a real iPhone:** listening on a phone. The phone makes the
+>   audio itself, so the first listen of the day can take longer to prepare than to play.
+> - **Built, tested only with stand-ins:** asking questions by voice. Answer quality and speed
+>   with the real models are not measured yet.
+> - **Not built yet:** a step-by-step self-hosting guide and the native iPhone app.
 
 ## What it does
 
@@ -68,7 +76,8 @@ Impartly is built to be self-hosted, and to cost one person as close to nothing 
 You bring your own:
 
 - Supabase project and Vercel project (the free plans are the target for personal use)
-- Google or Microsoft OAuth client, for read-only mail access
+- Google OAuth client, only if you want the optional read-only Gmail source (Outlook is not
+  built yet)
 - A key for the model that writes summaries
 - A Claude API key, for conversation
 
