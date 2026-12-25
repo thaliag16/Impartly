@@ -57,9 +57,9 @@ describe("questions and answers are not kept", () => {
     expect(logged).not.toContain("xw9");
   });
 
-  it("the real database steps for an answer only read, and the daily count gets the user and the cap", () => {
+  it("the real database steps for an answer only read, and the daily count gets the user and the caps", () => {
     // lib/routes/deps.ts answerRouteDeps: the newsletter is read; the only write is
-    // answer_take(p_user_id, p_cap), the count per day.
+    // answer_take(p_user_id, p_cap, p_total_cap), the counts per day.
     const source = readFileSync(path.join(__dirname, "deps.ts"), "utf8");
     const start = source.indexOf("export function answerRouteDeps");
     const end = source.indexOf("\nexport ", start + 1);
@@ -68,7 +68,7 @@ describe("questions and answers are not kept", () => {
     expect(answerDeps).not.toMatch(/\.(insert|upsert|update|delete)\(/);
     // Database functions are called as adminRpc(client)("name", { ... }) or client.rpc("name", { ... }).
     const rpcs = [...answerDeps.matchAll(/(?:Rpc\((?:[^()]|\([^()]*\))*\)|\.rpc)\("([a-z_]+)",\s*\{([^}]*)\}/g)].map((m) => [m[1], m[2].replace(/\s+/g, " ").trim()]);
-    expect(rpcs).toEqual([["answer_take", "p_user_id: userId, p_cap: cap"]]);
+    expect(rpcs).toEqual([["answer_take", "p_user_id: userId, p_cap: cap, p_total_cap: totalCap"]]);
     expect(answerDeps).not.toMatch(/console\./);
   });
 });

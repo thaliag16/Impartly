@@ -111,6 +111,11 @@ export interface PipelineStore {
   ): Promise<PendingNewsletter[]>;
   /** Copies existing summaries to pending issues with identical text; returns how many. */
   reuseSummaries(userId: string, length: SummaryLength, since: Date, storedSince?: Date | null): Promise<number>;
+  /**
+   * Counts one summary against today's caps (UTC), just before the model is asked. False:
+   * the person's or the app-wide cap is used up. Throws when the count cannot be read.
+   */
+  takeSummary(userId: string, caps: { perUser: number; total: number }): Promise<boolean>;
   /** Records one summary's spend. */
   recordUsage(userId: string, row: UsageRow): Promise<void>;
   saveSummary(userId: string, newsletterId: string, length: SummaryLength, text: string): Promise<boolean>;
@@ -216,6 +221,11 @@ export function createRpcPipelineStore(rpc: Rpc): PipelineStore {
         p_stored_since: storedSince ? storedSince.toISOString() : null,
       });
       return typeof copied === "number" ? copied : Number(copied ?? 0);
+    },
+    async takeSummary(userId, { perUser, total }) {
+      const raw = (await rpc("summary_take", { p_user_id: userId, p_cap: perUser, p_total_cap: total })) as { allowed?: unknown } | null;
+      if (!raw || typeof raw.allowed !== "boolean") throw new Error("summary_take returned no result");
+      return raw.allowed;
     },
     async recordUsage(userId, { newsletterId, deliveryAt, length, usage }) {
       const whole = (n: number) => Math.max(0, Math.round(n));

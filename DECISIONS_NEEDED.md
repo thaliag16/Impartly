@@ -93,3 +93,14 @@ PR #99 adds `supabase/migrations/20261221120000_fk_indexes.sql`: six indexes for
 - **To apply:** merge #99, then apply it the way earlier migrations were applied (Supabase CLI `supabase db push`, or the dashboard's SQL editor). The tables are small, so it takes well under a second.
 - **If you'd rather not:** nothing breaks. The cost is slower deletes of feeds, reports and accounts once the tables grow.
 - **Also from the advisor:** one unused index. I left it: dropping an index is a destructive change, and it may simply be unused because there are few users so far.
+
+## Apply the daily spending caps migration BEFORE merging its PR (2026-12-25)
+
+`supabase/migrations/20261225120000_daily_spend_caps.sql` adds two private count tables and the functions that check the daily caps. It drops and changes nothing, and the version running now keeps working once it is applied.
+
+**The order matters.** The new code refuses to make a paid call when it can't read the count. If the code goes live first, new summaries and spoken answers stop until the migration is applied.
+
+1. Apply the migration (Supabase CLI `supabase db push`, or the dashboard's SQL editor). `db push` also applies the foreign-key index migration above if that is still waiting.
+2. Merge the PR.
+
+The defaults need no Vercel settings. To change them: `MAX_TOTAL_ANSWERS_PER_DAY`, `MAX_SUMMARIES_PER_DAY` and `MAX_TOTAL_SUMMARIES_PER_DAY` (`.env.example`).

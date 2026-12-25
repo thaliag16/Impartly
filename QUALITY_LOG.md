@@ -510,3 +510,19 @@ Finding on the way: item 17 is not only stand-in data, as review 2 guessed. In p
 | 8 | Ship-readiness | 7 | **7** | no dead ends for new users; sign-up and account deletion are Thalia's calls |
 
 The backlog that can be done without Thalia is now empty. Next: LAUNCH_READINESS.md.
+
+## Daily spending caps (2026-12-25, branch `security/daily-spend-caps`, asked for by Thalia)
+
+**The gap.** Spoken answers were capped per person per day, and summaries only per run (30). Nothing was capped across the whole app, so many accounts together had no limit. One account could also trigger summaries all day by swapping newsletters.
+
+| Paid call | Per person per day | Whole app per day |
+| --- | --- | --- |
+| Spoken answers | 10 (unchanged) | none → **50** |
+| Summaries | none → **50** | none → **300** |
+
+- **What the caps cost at most:** about $0.60 a day, from the earlier estimates of $0.011 an answer and $0.0001 a summary. These are estimates, not a guarantee: provider spend limits are still the hard stop.
+- **Normal use:** the busiest day so far had 21 summaries (production `summary_usage`), so 50 leaves room.
+- **Fails closed:** if the count can't be read, the model isn't called. A mistyped setting means the default, never "no limit".
+- **Tests first:** `tests/db/spend-caps.test.ts` (16 tests, including eight simultaneous connections against a cap of 5) and `lib/spend-caps.test.ts`.
+- **Limit of the design:** one counted summary can make a second request when the first is cut off, so requests can reach twice the count.
+- **Running the UI tests:** keep one worker. They share one fake database, and the audio tests play in real time, so parallel runs fail for reasons unrelated to the code.

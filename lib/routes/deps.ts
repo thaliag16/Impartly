@@ -14,6 +14,7 @@ import type { GmailRouteDeps } from "./gmail";
 import { answerQuestion, createAnswerClient } from "../answer/claude";
 import { fakeAnswerEnabled, fakeAnswerer } from "../answer/fake-answerer";
 import { answersPerDayFromEnv, searchCapFromEnv } from "../answer/prompt";
+import { spendCapsFromEnv } from "../spend-caps";
 
 export function gmailRouteDeps(): GmailRouteDeps {
   return {
@@ -79,7 +80,8 @@ export function answerRouteDeps(env: Record<string, string | undefined> = proces
       // The test stand-in costs nothing and the e2e fake database has no answer_take.
       if (fakeAnswerEnabled(env)) return { allowed: true, used: 0 };
       const cap = answersPerDayFromEnv(env.MAX_ANSWERS_PER_DAY);
-      const r = (await adminRpc(createAdminClient())("answer_take", { p_user_id: userId, p_cap: cap })) as {
+      const totalCap = spendCapsFromEnv(env).answersTotal;
+      const r = (await adminRpc(createAdminClient())("answer_take", { p_user_id: userId, p_cap: cap, p_total_cap: totalCap })) as {
         allowed?: unknown;
         used?: unknown;
       } | null;
