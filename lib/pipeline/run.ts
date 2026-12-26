@@ -42,6 +42,7 @@ import { createPacer, webArchiveSource, type Pacer } from "../sources/web/archiv
 import { webFeedSource } from "../sources/web/feed-source";
 import { createHash } from "node:crypto";
 import type { Newsletter, SummaryProvider, SummaryUsage } from "../summarizer/types";
+import { DEFAULT_SUMMARIES_PER_DAY, DEFAULT_SUMMARIES_PER_USER_PER_DAY } from "../spend-caps";
 import type { PendingNewsletter, PipelineConnection, PipelineFeed, PipelineStore } from "./store";
 
 export interface PipelineLimits {
@@ -50,6 +51,10 @@ export interface PipelineLimits {
   maxCharsPerNewsletter: number;
   maxSummariesPerRun: number;
   maxSummaryCharsPerRun: number;
+  /** Summaries started per person per UTC day, over all runs (lib/spend-caps.ts). */
+  maxSummariesPerUserPerDay: number;
+  /** Summaries started per UTC day across the whole app. */
+  maxSummariesPerDay: number;
   /** How far back the first pull of a new source looks. Web feeds also re-read this much
    * before their last fetch, since items can be dated before they appear in the feed. */
   firstPullWindowHours: number;
@@ -62,6 +67,8 @@ export const DEFAULT_PIPELINE_LIMITS: Readonly<PipelineLimits> = Object.freeze({
   maxCharsPerNewsletter: 20_000,
   maxSummariesPerRun: 30,
   maxSummaryCharsPerRun: 200_000,
+  maxSummariesPerUserPerDay: DEFAULT_SUMMARIES_PER_USER_PER_DAY,
+  maxSummariesPerDay: DEFAULT_SUMMARIES_PER_DAY,
   firstPullWindowHours: 24,
   pendingWindowHours: 72,
 });
@@ -178,7 +185,7 @@ export interface PipelineResult {
   /**
    * created: summaries written from a model call. reused: summaries written without one,
    * copied from an issue with identical text (this run or an earlier one).
-   * deferred: newsletters left for a later run by the per-run caps. The pending list is
+   * deferred: newsletters left for a later run by the per-run or daily caps. The pending list is
    * read with one row beyond maxSummariesPerRun, so this is a lower bound, not a total.
    */
   summaries: { created: number; reused: number; failed: number; deferred: number };
@@ -186,7 +193,7 @@ export interface PipelineResult {
   schedule?: {
     /** Sources not started for lack of time. */
     notStarted: number;
-    /** Summaries not started for lack of time. */
+    /** Summaries not started for lack of time, or because the daily count could not be read. */
     summariesNotStarted: number;
     /** The earliest time a waiting or just-failed web feed may be retried (ISO), or null. */
     retryAt: string | null;
@@ -477,6 +484,9 @@ export async function runPipelineForUser(userId: string, deps: PipelineDeps): Pr
   }
   let chars = 0;
   let requested = 0;
+  // The daily caps: "used_up" waits for a new day; "unknown" (the count could not be read)
+  // is left for the next tick. Either way the model is not asked again in this run.
+  let daily: "ok" | "used_up" | "unknown" = "ok";
   for (const group of groups.values()) {
     const n = group[0];
     const text = n.bodyText.slice(0, limits.maxCharsPerNewsletter);
@@ -486,6 +496,20 @@ export async function runPipelineForUser(userId: string, deps: PipelineDeps): Pr
     }
     if (schedule && !schedule.canStart("summary")) {
       summariesNotStarted++;
+      continue;
+    }
+    if (daily === "ok") {
+      const caps = { perUser: limits.maxSummariesPerUserPerDay, total: limits.maxSummariesPerDay };
+      daily = await deps.store.takeSummary(userId, caps).then(
+        (allowed) => (allowed ? "ok" : "used_up"),
+        () => "unknown" as const,
+      );
+      // Codes only: no user id, no text.
+      if (daily !== "ok") console.warn(`[pipeline] summaries stopped: daily cap ${daily}`);
+    }
+    if (daily !== "ok") {
+      if (daily === "unknown" && schedule) summariesNotStarted++;
+      else result.summaries.deferred += group.length;
       continue;
     }
     requested++;

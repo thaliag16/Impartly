@@ -26,7 +26,7 @@ describe("answersAvailability: whether Ask can answer on this server (run 51)", 
     expect(answersLeftToday(10, [{ answers: 3 }])).toBe(7);
     expect(answersLeftToday(10, [{ answers: 12 }])).toBe(0);
     expect(answersLeftToday(10, null)).toBe(10); // a failed read: the server still counts
-    expect(DAILY_LIMIT_NOTE).toBe("You have used today's answers. They reset at midnight UTC.");
+    expect(DAILY_LIMIT_NOTE).toBe("Today's answers are used up. They reset at midnight UTC.");
   });
 
   it("says why, in the player's words", () => {

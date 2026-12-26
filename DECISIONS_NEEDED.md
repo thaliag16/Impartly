@@ -90,6 +90,18 @@ Not built; your call.
 
 PR #99 adds `supabase/migrations/20261221120000_fk_indexes.sql`: six indexes for the composite foreign keys the Supabase performance advisor flagged. It is additive (no table, column, policy or data change; nothing dropped) and the real-Postgres tests pass with it. I have not applied it to the production project: the repo rules keep production changes to you.
 
-- **To apply:** merge #99, then apply it the way earlier migrations were applied (Supabase CLI `supabase db push`, or the dashboard's SQL editor). The tables are small, so it takes well under a second.
+- **To apply:** merge #99, then run that one file in the dashboard's SQL editor. Don't use `supabase db push` (see "Don't use `supabase db push`" below). The tables are small, so it takes well under a second.
 - **If you'd rather not:** nothing breaks. The cost is slower deletes of feeds, reports and accounts once the tables grow.
 - **Also from the advisor:** one unused index. I left it: dropping an index is a destructive change, and it may simply be unused because there are few users so far.
+
+## Daily spending caps: migration applied (2026-12-25)
+
+`supabase/migrations/20261225120000_daily_spend_caps.sql` was applied to production on 2026-12-25 on Thalia's go ("Apply it"), before merging PR #104. Checked there: only the server can call the functions, clients can't read the tables, and a rolled-back trial call was refused past the app-wide cap for both summaries and answers.
+
+**Anyone self-hosting** must apply it before deploying this version. The code makes no paid call when it can't read the count.
+
+The defaults need no Vercel settings. To change them: `MAX_TOTAL_ANSWERS_PER_DAY`, `MAX_SUMMARIES_PER_DAY` and `MAX_TOTAL_SUMMARIES_PER_DAY` (`.env.example`).
+
+## Don't use `supabase db push` on production yet (2026-12-25)
+
+Production's migration history records different version numbers from the file names here, and has no entry for several migrations that are in place (such as `answer_usage`). `db push` could try to run old migrations again. Until the history is repaired (`supabase migration repair`), apply one file at a time.

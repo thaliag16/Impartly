@@ -9,6 +9,7 @@ import "server-only";
 import { gmailAdapterForConnection, createVaultTokenStore } from "../mail";
 import { googleOAuthFromEnv } from "../mail/gmail/oauth";
 import { createWebFetcher } from "../sources/web/fetcher";
+import { spendCapsFromEnv } from "../spend-caps";
 import { summarizerFromEnv } from "../summarizer";
 import { adminRpc, createAdminClient } from "../supabase/admin";
 import { runPipelineForUser, type PipelineLimits, type PipelineResult, type PipelineSchedule } from "./run";
@@ -22,10 +23,11 @@ export async function runPipelineForUserFromEnv(
   const rpc = adminRpc(createAdminClient());
   const tokens = createVaultTokenStore(rpc);
   const summarizer = summarizerFromEnv(process.env, undefined, { timeoutMs: options.summaryTimeoutMs });
+  const caps = spendCapsFromEnv(process.env);
   return runPipelineForUser(userId, {
     store: createRpcPipelineStore(rpc),
     summarizer,
-    limits,
+    limits: { maxSummariesPerUserPerDay: caps.summariesPerUser, maxSummariesPerDay: caps.summariesTotal, ...limits },
     schedule: options.schedule,
     onlyNewFeeds: options.onlyNewFeeds,
     webFetcher: createWebFetcher(),

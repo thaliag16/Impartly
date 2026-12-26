@@ -386,7 +386,7 @@ test("with today's answers used up, Ask says so at once, without opening the mic
   await open(page, { answersUsedToday: 10 });
   await play(page);
   await page.getByRole("button", { name: "Ask" }).click();
-  await expect(page.getByTestId("player-status")).toHaveText("You have used today's answers. They reset at midnight UTC.");
+  await expect(page.getByTestId("player-status")).toHaveText("Today's answers are used up. They reset at midnight UTC.");
   const result = await probe(page);
   expect(result.micOpens).toBe(0);
   await expect(page.getByTestId("loading-screen")).toHaveCount(0);
