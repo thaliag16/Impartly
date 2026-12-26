@@ -291,7 +291,7 @@ Decided by Thalia on 2026-11-24 (relayed by the session lead): "Models are confi
 ## Log
 ### 2026-12-25 daily spending caps (Thalia: "Add the caps")
 - Did: app-wide daily caps on spoken answers (50) and summaries (300), plus a daily cap on summaries per person (50). Counted in the database just before each paid call; no count, no call.
-- Before merging: apply `20261225120000_daily_spend_caps.sql` (DECISIONS_NEEDED.md). Details in QUALITY_LOG.md.
+- `20261225120000_daily_spend_caps.sql` applied to production on 2026-12-25 on Thalia's go (DECISIONS_NEEDED.md). Details in QUALITY_LOG.md.
 
 ### 2026-12-21 polish iterations 12–18 (review 2's backlog, one batch)
 - Thalia asked to speed up: one PR for the rest of the backlog, a test first and a commit per fix.
